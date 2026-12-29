@@ -1,0 +1,2400 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>实景天气 · 中国 22 城</title>
+  <style>
+    :root {
+      --ink: #121726;
+      --ink-soft: rgba(18, 23, 38, 0.64);
+      --ink-faint: rgba(18, 23, 38, 0.22);
+      --surface: rgba(255, 255, 255, 0.76);
+      --surface-strong: rgba(255, 255, 255, 0.94);
+      --surface-border: rgba(255, 255, 255, 0.72);
+      --surface-hover: rgba(18, 23, 38, 0.07);
+      --shadow-soft: 0 18px 46px rgba(16, 22, 42, 0.14), 0 3px 10px rgba(16, 22, 42, 0.06);
+      --btn-dark-bg: #121726;
+      --btn-dark-fg: #ffffff;
+    }
+
+    body.night-ui {
+      --ink: #f7f9ff;
+      --ink-soft: rgba(236, 241, 255, 0.74);
+      --ink-faint: rgba(236, 241, 255, 0.24);
+      --surface: rgba(15, 20, 44, 0.72);
+      --surface-strong: rgba(255, 255, 255, 0.94);
+      --surface-border: rgba(255, 255, 255, 0.16);
+      --surface-hover: rgba(255, 255, 255, 0.12);
+      --shadow-soft: 0 24px 56px rgba(4, 6, 20, 0.52), 0 4px 14px rgba(4, 6, 20, 0.30);
+      --btn-dark-bg: #ffffff;
+      --btn-dark-fg: #121726;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
+      color: var(--ink);
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      cursor: grab;
+      touch-action: none;
+    }
+    #stage:active { cursor: grabbing; }
+
+    /* Initial Splash Loader */
+    #loader {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(180deg, #88bbe8 0%, #d5e7f5 52%, #efeae0 100%);
+      transition: opacity 0.48s ease, visibility 0.48s ease;
+    }
+    #loader.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .loader-inner {
+      text-align: center;
+      padding: 24px 32px;
+      border-radius: 26px;
+      background: rgba(255, 255, 255, 0.80);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      box-shadow: 0 20px 48px rgba(18, 26, 48, 0.12);
+      min-width: 220px;
+    }
+    .loader-ring {
+      width: 30px;
+      height: 30px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(18, 23, 38, 0.12);
+      border-top-color: #121726;
+      animation: spin 0.78s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader-city { font-size: 16px; font-weight: 700; color: #121726; }
+    .loader-sub { margin-top: 4px; font-size: 12.5px; color: rgba(18, 23, 38, 0.58); }
+    .loader-retry {
+      display: none;
+      margin: 14px auto 0;
+      appearance: none;
+      border: 0;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: #121726;
+      color: #ffffff;
+      font: 600 13px/1 inherit;
+      cursor: pointer;
+    }
+    .loader-retry.visible { display: inline-block; }
+
+    /* Minimal Floating Toast (only for geolocation feedback / errors) */
+    #toast {
+      position: fixed;
+      top: max(18px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      z-index: 55;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: var(--shadow-soft);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      white-space: nowrap;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Product HUD Layer — Pure Typography & Seamless Edge Scrims for Contrast */
+    .hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(22px, env(safe-area-inset-top)) clamp(20px, 3.6vw, 48px) max(20px, env(safe-area-inset-bottom));
+    }
+    .hud::before,
+    .hud::after {
+      content: "";
+      position: fixed;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      z-index: -1;
+      transition: opacity 0.35s ease;
+    }
+    .hud::before {
+      top: 0;
+      height: 150px;
+      background: linear-gradient(to bottom, rgba(255, 255, 255, 0.24) 0%, transparent 100%);
+    }
+    .hud::after {
+      bottom: 0;
+      height: 175px;
+      background: linear-gradient(to top, rgba(255, 255, 255, 0.28) 0%, transparent 100%);
+    }
+    body.night-ui .hud::before {
+      background: linear-gradient(to bottom, rgba(8, 12, 32, 0.50) 0%, transparent 100%);
+    }
+    body.night-ui .hud::after {
+      background: linear-gradient(to top, rgba(8, 12, 32, 0.56) 0%, rgba(8, 12, 32, 0.18) 58%, transparent 100%);
+    }
+
+    /* Top Header: City Switcher (Left) + Hero Temperature (Right), matching Apple Weather */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .city-block {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .city-title-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .city-trigger {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      padding: 2px 6px 2px 0;
+      margin: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      border-radius: 12px;
+      transition: opacity 0.18s ease, transform 0.14s ease;
+    }
+    .city-trigger:hover { opacity: 0.78; }
+    .city-trigger:active { transform: scale(0.98); }
+    .city-name {
+      font-size: clamp(30px, 4.0vw, 46px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.04;
+    }
+    .city-chevron {
+      width: 18px;
+      height: 18px;
+      opacity: 0.56;
+      margin-top: 4px;
+      transition: transform 0.22s ease;
+    }
+    .city-trigger[aria-expanded="true"] .city-chevron {
+      transform: rotate(180deg);
+    }
+
+    .city-loading-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ink);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      animation: pulse 0.9s ease-in-out infinite;
+    }
+    .city-loading-dot.visible { opacity: 0.55; }
+    @keyframes pulse { 0%, 100% { transform: scale(0.8); } 50% { transform: scale(1.25); } }
+
+    .locate-btn {
+      appearance: none;
+      border: 1px solid var(--surface-border);
+      background: var(--surface);
+      color: var(--ink);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 6px 18px rgba(15, 20, 40, 0.10);
+      transition: transform 0.15s ease, background 0.2s ease, opacity 0.2s ease;
+    }
+    .locate-btn:hover { transform: scale(1.06); }
+    .locate-btn:active { transform: scale(0.94); }
+    .locate-btn.locating svg { animation: pulse 0.8s ease-in-out infinite; }
+
+    .forecast-summary {
+      margin: 0;
+      font-size: clamp(13px, 1.35vw, 15.5px);
+      font-weight: 600;
+      color: var(--ink-soft);
+      line-height: 1.35;
+      max-width: min(360px, 60vw);
+      transition: color 0.35s ease;
+    }
+
+    /* Right Hero Temperature */
+    .temp-block {
+      pointer-events: none;
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+    .temp-hero {
+      font-size: clamp(48px, 6.2vw, 76px);
+      font-weight: 800;
+      letter-spacing: -0.055em;
+      line-height: 0.94;
+      font-variant-numeric: tabular-nums;
+      transition: color 0.35s ease;
+    }
+    .temp-sub {
+      margin-top: 6px;
+      font-size: clamp(12.5px, 1.25vw, 14.5px);
+      font-weight: 600;
+      color: var(--ink-soft);
+      font-variant-numeric: tabular-nums;
+      transition: color 0.35s ease;
+    }
+
+    .city-name,
+    .forecast-summary,
+    .temp-hero,
+    .temp-sub,
+    .time-readout,
+    .time-ticks {
+      text-shadow: 0 1px 10px rgba(255, 255, 255, 0.42);
+    }
+    body.night-ui .city-name,
+    body.night-ui .forecast-summary,
+    body.night-ui .temp-hero,
+    body.night-ui .temp-sub,
+    body.night-ui .time-readout,
+    body.night-ui .time-ticks {
+      text-shadow: 0 2px 16px rgba(4, 6, 22, 0.68);
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+    .sun-arc-wrap:has(#time-slider:focus-visible) {
+      outline: 2px solid var(--ink);
+      outline-offset: 4px;
+      border-radius: 12px;
+    }
+
+    /* Clean 22-City Picker Popover */
+    .city-sheet {
+      position: fixed;
+      top: calc(max(22px, env(safe-area-inset-top)) + 78px);
+      left: clamp(16px, 3.6vw, 48px);
+      z-index: 45;
+      width: min(472px, calc(100vw - 32px));
+      max-height: min(56vh, 430px);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding: 13px;
+      border-radius: 22px;
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-8px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
+    }
+    .city-sheet.open {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+    .sheet-search-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sheet-search {
+      flex: 1;
+      border: 1px solid rgba(128, 136, 160, 0.22);
+      background: rgba(255, 255, 255, 0.52);
+      color: var(--ink);
+      border-radius: 14px;
+      padding: 9px 14px;
+      font: 500 13.5px/1.2 inherit;
+      outline: none;
+      transition: border-color 0.16s ease;
+    }
+    .sheet-search:focus { border-color: var(--ink-soft); }
+    body.night-ui .sheet-search {
+      background: rgba(8, 12, 32, 0.56);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+    .sheet-search::placeholder { color: var(--ink-soft); }
+
+    .sheet-locate-row {
+      appearance: none;
+      border: 0;
+      background: var(--surface-hover);
+      color: var(--ink);
+      border-radius: 13px;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font: 600 13px/1 inherit;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .sheet-locate-row:hover { background: rgba(128, 136, 160, 0.20); }
+
+    .city-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5.5px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    @media (max-width: 480px) {
+      .city-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .city-empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 18px 8px;
+      font-size: 13px;
+      color: var(--ink-soft);
+    }
+    .city-item {
+      appearance: none;
+      border: 1px solid transparent;
+      background: rgba(128, 136, 160, 0.10);
+      color: var(--ink);
+      border-radius: 12px;
+      padding: 8px 9px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .city-item:hover { background: rgba(128, 136, 160, 0.20); }
+    .city-item:active { transform: scale(0.97); }
+    .city-item.active {
+      background: var(--btn-dark-bg);
+      color: var(--btn-dark-fg);
+    }
+    .city-item-name { font-size: 13.5px; font-weight: 700; }
+    .city-item-temp {
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0.72;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Pure Bottom 24-Hour Forecast Scrubber — Seamless over Sky Gradient */
+    .bottom-wrap {
+      display: flex;
+      justify-content: center;
+      width: 100%;
+    }
+    .timeline-bar {
+      pointer-events: auto;
+      width: min(460px, 100%);
+      padding: 4px 2px 0;
+    }
+
+    .timeline-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+    .time-left {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .time-readout {
+      font-size: clamp(23px, 2.6vw, 30px);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+    .return-now-btn {
+      appearance: none;
+      border: 1px solid var(--surface-border);
+      background: var(--surface);
+      color: var(--ink);
+      font: 600 11.5px/1 inherit;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-4px);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    .return-now-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0);
+    }
+
+    .play-btn {
+      appearance: none;
+      border: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 7px 6px 16px;
+      border-radius: 999px;
+      background: var(--surface-strong);
+      color: #121726;
+      font: 700 13.5px/1 inherit;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(12, 18, 36, 0.16);
+      transition: transform 0.16s ease, box-shadow 0.2s ease;
+    }
+    .play-btn:hover { transform: translateY(-1px); box-shadow: 0 11px 28px rgba(12, 18, 36, 0.22); }
+    .play-btn:active { transform: scale(0.97); }
+    .play-circle {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #121726;
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+    }
+
+    .sun-arc-wrap {
+      position: relative;
+      height: 44px;
+    }
+    .sun-arc-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+    /* Crisp Aspect-Safe Circular Sun/Moon Orb & Now Marker (never squished on narrow phones!) */
+    .arc-marker {
+      position: absolute;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    #arc-now-dot {
+      width: 7px;
+      height: 7px;
+      background: var(--ink);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    #arc-halo {
+      width: 28px;
+      height: 28px;
+      background: #f5b82e;
+      opacity: 0.28;
+      transition: background 0.25s ease;
+    }
+    #arc-knob {
+      width: 16px;
+      height: 16px;
+      background: #f5b82e;
+      border: 2.8px solid #ffffff;
+      box-shadow: 0 2px 10px rgba(15, 20, 40, 0.22);
+      transition: background 0.25s ease;
+    }
+    #time-slider {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: ew-resize;
+    }
+
+    .time-ticks {
+      position: relative;
+      height: 18px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-soft);
+      margin: 4px 2px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .time-ticks span {
+      position: absolute;
+      top: 0;
+      transform: translateX(-50%);
+      white-space: nowrap;
+    }
+    .time-ticks span:first-child { left: 0%; transform: translateX(0%); }
+    .time-ticks span:nth-child(2) { left: 25%; }
+    .time-ticks span:nth-child(3) { left: 50%; }
+    .time-ticks span:nth-child(4) { left: 75%; }
+    .time-ticks span:last-child { left: 100%; transform: translateX(-100%); }
+
+    @media (max-width: 520px) {
+      .hud {
+        padding: max(16px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom));
+      }
+      .forecast-summary { max-width: 58vw; }
+      .play-btn { padding: 5px 6px 5px 13px; font-size: 12.5px; }
+      .play-circle { width: 25px; height: 25px; }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="stage" aria-label="3D 实景天气微缩城市"></div>
+
+  <div id="loader">
+    <div class="loader-inner">
+      <div class="loader-ring" id="loader-ring"></div>
+      <div class="loader-city" id="loader-city">正在加载实景天气</div>
+      <div class="loader-sub" id="loader-sub">正在准备城市实景与实时气象…</div>
+      <button type="button" class="loader-retry" id="loader-retry">重新加载</button>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 22-City Minimal Picker Sheet -->
+  <div class="city-sheet" id="city-sheet" role="dialog" aria-label="切换城市">
+    <div class="sheet-search-row">
+      <input type="search" id="city-search" class="sheet-search" placeholder="搜索城市（如 北京、香港、西安）…" autocomplete="off">
+    </div>
+    <button type="button" class="sheet-locate-row" id="sheet-locate-btn">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+      </svg>
+      <span>定位当前城市</span>
+    </button>
+    <div class="city-grid" id="city-grid"></div>
+  </div>
+
+  <!-- Pure Product HUD -->
+  <div class="hud">
+    <header class="top-bar">
+      <div class="city-block">
+        <div class="city-title-row">
+          <button type="button" class="city-trigger" id="city-trigger" aria-expanded="false" aria-controls="city-sheet">
+            <span class="city-name" id="city-name"> </span>
+            <svg class="city-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="5 8 10 13 15 8"></polyline>
+            </svg>
+          </button>
+          <button type="button" class="locate-btn" id="locate-btn" title="定位当前城市" aria-label="定位当前城市">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+            </svg>
+          </button>
+          <span class="city-loading-dot" id="city-loading-dot" aria-hidden="true"></span>
+        </div>
+        <p class="forecast-summary" id="forecast-summary">正在更新实时天气…</p>
+      </div>
+
+      <div class="temp-block">
+        <div class="temp-hero" id="temp-hero">--°</div>
+        <div class="temp-sub" id="temp-sub"> </div>
+      </div>
+    </header>
+
+    <footer class="bottom-wrap">
+      <div class="timeline-bar">
+        <div class="timeline-head">
+          <div class="time-left">
+            <span class="time-readout" id="time-readout">现在</span>
+            <button type="button" class="return-now-btn" id="return-now-btn">回到现在</button>
+          </div>
+          <button type="button" class="play-btn" id="play-btn">
+            <span id="play-text">预览全天</span>
+            <span class="play-circle" id="play-icon" aria-hidden="true">
+              <svg width="10" height="11" viewBox="0 0 10 12" fill="currentColor"><polygon points="1,0.5 9.5,6 1,11.5"/></svg>
+            </span>
+          </button>
+        </div>
+
+        <div class="sun-arc-wrap">
+          <svg class="sun-arc-svg" viewBox="0 0 500 44" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="6" y1="24" x2="494" y2="24" stroke="currentColor" stroke-opacity="0.18" stroke-width="1.3" vector-effect="non-scaling-stroke" />
+            <path id="arc-bg" d="M 6 24 C 72 3, 184 3, 250 24 C 316 42, 428 42, 494 24"
+                  fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.6" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+            <path id="arc-active" d="M 6 24 C 72 3, 184 3, 250 24 C 316 42, 428 42, 494 24"
+                  fill="none" stroke="currentColor" stroke-opacity="0.90" stroke-width="2.8" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+          </svg>
+          <span class="arc-marker" id="arc-now-dot" aria-hidden="true"></span>
+          <span class="arc-marker" id="arc-halo" aria-hidden="true"></span>
+          <span class="arc-marker" id="arc-knob" aria-hidden="true"></span>
+          <input id="time-slider" type="range" min="0" max="1" step="0.001" value="0.396" aria-label="24 小时天气预报时间轴">
+        </div>
+
+        <div class="time-ticks">
+          <span>06:00</span>
+          <span>12:00</span>
+          <span>18:00</span>
+          <span>00:00</span>
+          <span>06:00</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+    // -----------------------------------------------------------------------
+    // 1. 22 Chinese Cities Registry (Real Coordinates, Shelter Lights & Safe PedPaths)
+    // -----------------------------------------------------------------------
+    const PED_PATHS_RIGHT = [
+      { a: [-3.58, 0, 3.60], b: [-3.15, 0, 3.60], speed: 0.22 },
+      { a: [-1.45, 0, 3.24], b: [ 0.65, 0, 3.24], speed: 0.26 },
+      { a: [-1.02, 0, 1.10], b: [ 0.85, 0, 1.10], speed: 0.22 },
+      { a: [ 3.06, 0, 2.45], b: [ 3.06, 0, 1.38], speed: 0.24 },
+      { a: [ 3.06, 0,-0.22], b: [ 3.06, 0,-2.05], speed: 0.23 },
+    ];
+    const PED_PATHS_LEFT = [
+      { a: [-3.58, 0, 3.62], b: [-3.18, 0, 3.62], speed: 0.22 },
+      { a: [-1.35, 0, 3.22], b: [ 0.65, 0, 3.22], speed: 0.26 },
+      { a: [-1.02, 0, 1.10], b: [ 0.85, 0, 1.10], speed: 0.22 },
+      { a: [ 3.06, 0, 2.45], b: [ 3.06, 0, 1.38], speed: 0.24 },
+      { a: [ 3.06, 0,-0.20], b: [ 3.06, 0,-2.05], speed: 0.23 },
+    ];
+
+    const CITY_SPECS = [
+      { slug: 'shanghai',  nameCn: '上海', nameEn: 'Shanghai',  lat: 31.2304, lon: 121.4737, shelter: 'left',  tall: true,  accent: 0xff3b9c, side: 0x33d6ff, baseTemp: 15 },
+      { slug: 'beijing',   nameCn: '北京', nameEn: 'Beijing',   lat: 39.9042, lon: 116.4074, shelter: 'right', tall: false, accent: 0xffc845, side: 0xff6b35, baseTemp: 6 },
+      { slug: 'shenzhen',  nameCn: '深圳', nameEn: 'Shenzhen',  lat: 22.5431, lon: 114.0579, shelter: 'right', tall: false, accent: 0x2cd2ff, side: 0xff4da6, baseTemp: 22,
+        pedPaths: [
+          { a: [-3.55, 0, 3.60], b: [-2.45, 0, 3.60], speed: 0.24 },
+          { a: [-1.35, 0, 3.24], b: [ 0.65, 0, 3.24], speed: 0.27 },
+          { a: [-0.90, 0, 1.08], b: [ 0.85, 0, 1.08], speed: 0.22 },
+          { a: [ 3.06, 0, 2.35], b: [ 3.06, 0, 0.35], speed: 0.25 },
+          { a: [ 3.06, 0,-0.22], b: [ 3.06, 0,-2.15], speed: 0.23 },
+        ]
+      },
+      { slug: 'guangzhou', nameCn: '广州', nameEn: 'Guangzhou', lat: 23.1291, lon: 113.2644, shelter: 'right', tall: true,  accent: 0xff45a8, side: 0x36e6b8, baseTemp: 21 },
+      { slug: 'hongkong',  nameCn: '香港', nameEn: 'Hong Kong', lat: 22.3193, lon: 114.1694, shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xff3d9e, baseTemp: 21 },
+      { slug: 'macau',     nameCn: '澳门', nameEn: 'Macau',     lat: 22.1987, lon: 113.5439, shelter: 'left',  tall: true,  accent: 0xffc845, side: 0xff4d9e, baseTemp: 21 },
+      { slug: 'chongqing', nameCn: '重庆', nameEn: 'Chongqing', lat: 29.5630, lon: 106.5516, shelter: 'right', tall: true,  accent: 0xffaa22, side: 0x22d4ff, baseTemp: 14 },
+      { slug: 'suzhou',    nameCn: '苏州', nameEn: 'Suzhou',    lat: 31.2990, lon: 120.5853, shelter: 'left',  tall: true,  accent: 0x33d6ff, side: 0xffd154, baseTemp: 14 },
+      { slug: 'chengdu',   nameCn: '成都', nameEn: 'Chengdu',   lat: 30.5728, lon: 104.0668, shelter: 'right', tall: true,  accent: 0x28d6ff, side: 0xff4da6, baseTemp: 13 },
+      { slug: 'hangzhou',  nameCn: '杭州', nameEn: 'Hangzhou',  lat: 30.2741, lon: 120.1551, shelter: 'left',  tall: true,  accent: 0xff3d9e, side: 0x22d6ff, baseTemp: 15 },
+      { slug: 'wuhan',     nameCn: '武汉', nameEn: 'Wuhan',     lat: 30.5928, lon: 114.3055, shelter: 'right', tall: true,  accent: 0xf0b524, side: 0xe84a7f, baseTemp: 13 },
+      { slug: 'nanjing',   nameCn: '南京', nameEn: 'Nanjing',   lat: 32.0603, lon: 118.7969, shelter: 'left',  tall: true,  accent: 0xff3d9e, side: 0xf5c638, baseTemp: 13 },
+      { slug: 'tianjin',   nameCn: '天津', nameEn: 'Tianjin',   lat: 39.0842, lon: 117.2009, shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xf5c23b, baseTemp: 7 },
+      { slug: 'ningbo',    nameCn: '宁波', nameEn: 'Ningbo',    lat: 29.8683, lon: 121.5440, shelter: 'left',  tall: true,  accent: 0x33d6ff, side: 0xf0c240, baseTemp: 15 },
+      { slug: 'qingdao',   nameCn: '青岛', nameEn: 'Qingdao',   lat: 36.0671, lon: 120.3826, shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xe89e22, baseTemp: 10 },
+      { slug: 'wuxi',      nameCn: '无锡', nameEn: 'Wuxi',      lat: 31.4912, lon: 120.3119, shelter: 'left',  tall: true,  accent: 0x33d6ff, side: 0xf58ab0, baseTemp: 14 },
+      { slug: 'changsha',  nameCn: '长沙', nameEn: 'Changsha',  lat: 28.2282, lon: 112.9388, shelter: 'right', tall: true,  accent: 0xff3d9e, side: 0x33d6ff, baseTemp: 15 },
+      { slug: 'zhengzhou', nameCn: '郑州', nameEn: 'Zhengzhou', lat: 34.7466, lon: 113.6254, shelter: 'left',  tall: true,  accent: 0xffc845, side: 0x168c5e, baseTemp: 9 },
+      { slug: 'fuzhou',    nameCn: '福州', nameEn: 'Fuzhou',    lat: 26.0745, lon: 119.2965, shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xffc845, baseTemp: 18 },
+      { slug: 'jinan',     nameCn: '济南', nameEn: 'Jinan',     lat: 36.6512, lon: 117.1201, shelter: 'left',  tall: true,  accent: 0xffb838, side: 0x2cc9ff, baseTemp: 8 },
+      { slug: 'hefei',     nameCn: '合肥', nameEn: 'Hefei',     lat: 31.8206, lon: 117.2272, shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xff4da6, baseTemp: 12 },
+      { slug: 'xian',      nameCn: '西安', nameEn: 'Xi’an',     lat: 34.3416, lon: 108.9398, shelter: 'left',  tall: true,  accent: 0xffc438, side: 0xff4d2e, baseTemp: 9 },
+    ];
+
+    const CITIES = Object.fromEntries(CITY_SPECS.map(s => [s.slug, {
+      ...s,
+      glb: `models/${s.slug}.glb`,
+      shelterLightPos: s.shelter === 'left' ? [-2.25, 0.62, 3.25] : [3.28, 0.62, -1.08],
+      pedPaths: s.pedPaths || (s.shelter === 'left' ? PED_PATHS_LEFT : PED_PATHS_RIGHT),
+    }]));
+
+    // -----------------------------------------------------------------------
+    // 2. Real WMO Weather Mapping & Beijing-Time Helpers
+    // -----------------------------------------------------------------------
+    function mapWmoToCondition(code, cloudCover = 15) {
+      if (code >= 95) return { mode: 'storm', label: '雷阵雨' };
+      if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { mode: 'snow', label: code >= 75 ? '大雪' : '小雪' };
+      if (code >= 80 && code <= 82) return { mode: 'rain', label: '阵雨' };
+      if (code >= 61 && code <= 67) return { mode: 'rain', label: code >= 63 ? '中雨' : '小雨' };
+      if (code >= 51 && code <= 57) return { mode: 'rain', label: '毛毛雨' };
+      if (code === 45 || code === 48) return { mode: 'fog', label: '有雾' };
+      if (code === 3) return { mode: 'cloudy', label: '阴' };
+      if (code === 2) return { mode: 'cloudy', label: '多云' };
+      if (code === 1) return { mode: cloudCover > 55 ? 'cloudy' : 'clear', label: '晴间多云' };
+      return { mode: cloudCover > 70 ? 'cloudy' : 'clear', label: '晴朗' };
+    }
+
+    // Hoisted Intl formatter (zero per-frame allocations!)
+    const BEIJING_FMT = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+
+    function getBeijingClock() {
+      const parts = BEIJING_FMT.formatToParts(new Date());
+      const str = (k) => parts.find(p => p.type === k)?.value || '00';
+      const y = str('year'), mo = str('month'), d = str('day');
+      const h = parseInt(str('hour'), 10) % 24;
+      const m = parseInt(str('minute'), 10);
+      const hoursFloat = h + m / 60;
+      const timeVal = (((hoursFloat - 6) % 24) + 24) % 24 / 24;
+      const isoHour = `${y}-${mo}-${d}T${String(h).padStart(2, '0')}:00`;
+      return { h, m, timeVal, isoHour };
+    }
+
+    function formatTime24(timeVal, exact = false, dayRel = 0) {
+      const t = THREE.MathUtils.clamp(timeVal, 0, 1);
+      const totalMins = Math.round(((t * 24 + 6) % 24) * 60);
+      const h24 = Math.floor(totalMins / 60) % 24;
+      const mins = exact ? (totalMins % 60) : (Math.floor((totalMins % 60) / 10) * 10);
+      const hm = `${String(h24).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+      if (exact || dayRel === 0) return hm;
+      return dayRel > 0 ? `明日 ${hm}` : `昨日 ${hm}`;
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. Renderer, WebGL Sky Gradient, Dynamic Fog & Selective HDR Bloom
+    // -----------------------------------------------------------------------
+    const stage = document.getElementById('stage');
+    const loaderEl = document.getElementById('loader');
+    const loaderRing = document.getElementById('loader-ring');
+    const loaderCity = document.getElementById('loader-city');
+    const loaderSub = document.getElementById('loader-sub');
+    const loaderRetry = document.getElementById('loader-retry');
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function showToast(msg, ms = 2600) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+    }
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.localClippingEnabled = true;
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const sceneFog = new THREE.FogExp2(0xd5e7f5, 0.0);
+    scene.fog = sceneFog;
+
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 4;
+    skyCanvas.height = 512;
+    const skyCtx = skyCanvas.getContext('2d');
+    const skyTex = new THREE.CanvasTexture(skyCanvas);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    scene.background = skyTex;
+
+    function updateWebGLSky(topHex, midHex, botHex) {
+      const grad = skyCtx.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0.00, topHex);
+      grad.addColorStop(0.54, midHex);
+      grad.addColorStop(1.00, botHex);
+      skyCtx.fillStyle = grad;
+      skyCtx.fillRect(0, 0, 4, 512);
+      skyTex.needsUpdate = true;
+    }
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.50;
+
+    // Responsive hero framing (auto-pulls back gracefully on narrow/portrait phones!)
+    const camera = new THREE.PerspectiveCamera(28, window.innerWidth / window.innerHeight, 0.2, 140);
+
+    function getHeroCamera(city) {
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+      // Generous portrait pullback so the entire 8x8 diorama & trees fit cleanly inside 390px phones!
+      const narrowBoost = aspect < 1.05 ? Math.min(2.38, 1.20 / Math.max(0.45, aspect)) : 1.0;
+      const baseDist = (city.tall ? 19.2 : 18.6) * narrowBoost;
+      const baseY = (city.tall ? 14.6 : 14.2) * narrowBoost;
+      const targetY = (city.tall ? 1.15 : 1.02) + (aspect < 0.85 ? 0.25 : 0.0);
+      return {
+        pos: new THREE.Vector3(baseDist, baseY, baseDist),
+        target: new THREE.Vector3(-0.16, targetY, -0.15),
+      };
+    }
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.enablePan = false;
+    controls.minDistance = 6.2;
+    controls.maxDistance = 56.0;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.minPolarAngle = Math.PI * 0.12;
+    controls.autoRotate = false;
+    controls.addEventListener('start', () => { state.camAnim = null; });
+
+    const renderTarget = new THREE.WebGLRenderTarget(
+      window.innerWidth * renderer.getPixelRatio(),
+      window.innerHeight * renderer.getPixelRatio(),
+      { type: THREE.HalfFloatType, samples: 4 }
+    );
+    const composer = new EffectComposer(renderer, renderTarget);
+    composer.addPass(new RenderPass(scene, camera));
+
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.04,
+      0.48,
+      1.02
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+
+    // -----------------------------------------------------------------------
+    // 4. Lighting Rig + Lightning + Localized Night Pools + Contact Shadow
+    // -----------------------------------------------------------------------
+    const hemiLight = new THREE.HemisphereLight(0xdcebff, 0x8a7d72, 0.72);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff4e0, 2.95);
+    sunLight.position.set(-9.5, 13.8, 5.2);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 2.0;
+    sunLight.shadow.camera.far = 38.0;
+    const sc = 7.6;
+    sunLight.shadow.camera.left = -sc;
+    sunLight.shadow.camera.right = sc;
+    sunLight.shadow.camera.top = sc;
+    sunLight.shadow.camera.bottom = -sc;
+    sunLight.shadow.bias = -0.00045;
+    sunLight.shadow.normalBias = 0.022;
+    sunLight.shadow.radius = 2.2;
+    scene.add(sunLight);
+
+    const fillLight = new THREE.DirectionalLight(0xb8d6ff, 0.46);
+    fillLight.position.set(10.0, 7.2, 6.0);
+    scene.add(fillLight);
+
+    const lightningLight = new THREE.DirectionalLight(0xcce2ff, 0.0);
+    lightningLight.position.set(6.0, 16.0, 8.0);
+    scene.add(lightningLight);
+
+    const dioramaPivot = new THREE.Group();
+    scene.add(dioramaPivot);
+
+    const nightLights = {
+      shop:     new THREE.PointLight(0xff8e2b, 0.0, 4.8, 1.8),
+      neonSide: new THREE.PointLight(0xff4da6, 0.0, 4.2, 1.9),
+      cbdMain:  new THREE.PointLight(0x2cd2ff, 0.0, 6.0, 1.8),
+      podium:   new THREE.PointLight(0xffe094, 0.0, 3.8, 2.0),
+      lampL:    new THREE.PointLight(0xffdf9e, 0.0, 3.8, 1.8),
+      lampR:    new THREE.PointLight(0xffdf9e, 0.0, 3.8, 1.8),
+      shelter:  new THREE.PointLight(0x9ed8ff, 0.0, 3.0, 2.0),
+      traffic:  new THREE.PointLight(0x24ff92, 0.0, 2.8, 2.0),
+    };
+    nightLights.shop.position.set(-0.15, 0.68, 1.38);
+    nightLights.neonSide.position.set(-1.35, 1.65, 0.85);
+    nightLights.cbdMain.position.set(-1.05, 3.30, -0.95);
+    nightLights.podium.position.set(-2.35, 0.62, 0.95);
+    nightLights.lampL.position.set(-3.35, 1.32, 2.60);
+    nightLights.lampR.position.set( 2.65, 1.32, 0.15);
+    nightLights.shelter.position.set( 3.28, 0.62, -1.08);
+    nightLights.traffic.position.set( 1.18, 1.24, 2.62);
+    Object.values(nightLights).forEach(l => dioramaPivot.add(l));
+
+    function createGlowDecal(colorHex, size) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+      g.addColorStop(0.0, 'rgba(255,255,255,0.75)');
+      g.addColorStop(0.42, 'rgba(255,255,255,0.28)');
+      g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        color: colorHex,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      return mesh;
+    }
+    const streetPools = [
+      { mesh: createGlowDecal(0xff9a3d, 3.0), pos: [-0.10, -0.030,  1.65], maxOp: 0.40 },
+      { mesh: createGlowDecal(0xffe09e, 2.4), pos: [-2.15, -0.030,  1.60], maxOp: 0.26 },
+      { mesh: createGlowDecal(0xffde9c, 2.2), pos: [-3.20, -0.030,  2.35], maxOp: 0.24 },
+      { mesh: createGlowDecal(0xffde9c, 2.2), pos: [ 2.40, -0.030,  0.20], maxOp: 0.24 },
+      { mesh: createGlowDecal(0x28ff96, 1.5), pos: [ 1.15, -0.030,  2.25], maxOp: 0.22 },
+    ];
+    streetPools.forEach(sp => {
+      sp.mesh.position.set(...sp.pos);
+      dioramaPivot.add(sp.mesh);
+    });
+
+    function createSoftShadowPlane() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(128, 128, 22, 128, 128, 122);
+      g.addColorStop(0.0, 'rgba(18, 24, 42, 0.34)');
+      g.addColorStop(0.45, 'rgba(18, 24, 42, 0.16)');
+      g.addColorStop(0.78, 'rgba(18, 24, 42, 0.04)');
+      g.addColorStop(1.0, 'rgba(18, 24, 42, 0.00)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.88 });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 11.8), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(0, -1.52, 0);
+      return mesh;
+    }
+    const contactShadow = createSoftShadowPlane();
+    scene.add(contactShadow);
+
+    // -----------------------------------------------------------------------
+    // 5. Weather Particle Systems (Rain, Puddle Ripples & Swirling 3D Snow)
+    // -----------------------------------------------------------------------
+    const RAIN_COUNT = 320;
+    const rainPositions = new Float32Array(RAIN_COUNT * 2 * 3);
+    const rainSeeds = [];
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      rainSeeds.push({
+        x: (Math.random() - 0.5) * 7.8,
+        y: Math.random() * 5.6 + 0.12,
+        z: (Math.random() - 0.5) * 7.8,
+        speed: 7.4 + Math.random() * 4.2,
+        len: 0.18 + Math.random() * 0.22,
+      });
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+    const rainMat = new THREE.LineBasicMaterial({ color: 0xb8d4ff, transparent: true, opacity: 0.0, depthWrite: false });
+    dioramaPivot.add(new THREE.LineSegments(rainGeo, rainMat));
+
+    const RIPPLE_COUNT = 22;
+    const ripplePool = [];
+    const rippleGeo = new THREE.RingGeometry(0.068, 0.079, 24);
+    rippleGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < RIPPLE_COUNT; i++) {
+      const rmat = new THREE.MeshBasicMaterial({
+        color: 0xcfe2ff,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(rippleGeo, rmat);
+      const onRoadA = Math.random() < 0.58;
+      const rx = onRoadA ? (-3.5 + Math.random() * 6.0) : (1.42 + Math.random() * 1.36);
+      const rz = onRoadA ? (1.28 + Math.random() * 1.38) : (-3.4 + Math.random() * 6.8);
+      mesh.position.set(rx, -0.028, rz);
+      dioramaPivot.add(mesh);
+      ripplePool.push({ mesh, phase: Math.random(), speed: 0.85 + Math.random() * 0.65 });
+    }
+
+    function createSnowflakeTexture() {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+      g.addColorStop(0.45, 'rgba(240,248,255,0.82)');
+      g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+    const SNOW_COUNT = 420;
+    const snowPositions = new Float32Array(SNOW_COUNT * 3);
+    const snowSeeds = [];
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      const sx = (Math.random() - 0.5) * 8.4;
+      const sy = Math.random() * 6.2 + 0.05;
+      const sz = (Math.random() - 0.5) * 8.4;
+      snowPositions[i * 3] = sx;
+      snowPositions[i * 3 + 1] = sy;
+      snowPositions[i * 3 + 2] = sz;
+      snowSeeds.push({
+        baseX: sx,
+        y: sy,
+        baseZ: sz,
+        speed: 0.65 + Math.random() * 0.65,
+        swayAmp: 0.18 + Math.random() * 0.25,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+    const snowMat = new THREE.PointsMaterial({
+      map: createSnowflakeTexture(),
+      color: 0xf4f9ff,
+      size: 0.17,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    dioramaPivot.add(new THREE.Points(snowGeo, snowMat));
+
+    // -----------------------------------------------------------------------
+    // 6. Clipping, Emissive Contract & LRU GPU Asset Cache (Max 5 Cities)
+    // -----------------------------------------------------------------------
+    const viaductClipPlanes = [
+      new THREE.Plane(new THREE.Vector3( 1, 0, 0), 3.70),
+      new THREE.Plane(new THREE.Vector3(-1, 0, 0), 3.84),
+    ];
+    const roadClipPlanes = [
+      new THREE.Plane(new THREE.Vector3( 1, 0,  0), 3.92),
+      new THREE.Plane(new THREE.Vector3(-1, 0,  0), 3.92),
+      new THREE.Plane(new THREE.Vector3( 0, 0,  1), 3.92),
+      new THREE.Plane(new THREE.Vector3( 0, 0, -1), 3.92),
+    ];
+
+    const EMISSIVE_CONFIG = {
+      Mat_Window_Lit_Warm: { day: 0.04, night: 1.85, color: 0xffd260 },
+      Mat_Window_Lit_Soft: { day: 0.03, night: 1.55, color: 0xffe08a },
+      Mat_Konbini_Glass:   { day: 0.06, night: 1.45, color: 0xffe49e },
+      Mat_Ramen_Shoji:     { day: 0.10, night: 2.15, color: 0xffaa38 },
+      Mat_Manchu_Blue:     { day: 0.06, night: 1.85, color: 0x33aaff },
+      Mat_Manchu_Gold:     { day: 0.08, night: 2.00, color: 0xffc83d },
+      Mat_Manchu_Ruby:     { day: 0.06, night: 1.90, color: 0xff4560 },
+      Mat_Manchu_Jade:     { day: 0.06, night: 1.85, color: 0x2ee0a0 },
+      Mat_Lantern_Red:     { day: 0.18, night: 2.85, color: 0xff4420 },
+      Mat_PA_Sign:         { day: 0.14, night: 1.95, color: null },
+      Mat_Qilou_Sign:      { day: 0.14, night: 2.05, color: null },
+      Mat_Metro_Logo:      { day: 0.12, night: 1.90, color: null },
+      Mat_Transit_Map:     { day: 0.10, night: 1.75, color: null },
+      Mat_Neon_Purple:     { day: 0.18, night: 2.45, color: null },
+      Mat_Neon_Yellow:     { day: 0.18, night: 2.30, color: null },
+      Mat_Neon_Cyan:       { day: 0.18, night: 2.55, color: null },
+      Mat_Neon_Pink:       { day: 0.18, night: 2.65, color: null },
+      Mat_CBD_LED_Cyan:    { day: 0.02, night: 2.85, color: 0x2bd6ff, lightShow: 0 },
+      Mat_CBD_LED_Gold:    { day: 0.02, night: 2.75, color: 0xffc83d, lightShow: 1 },
+      Mat_CBD_LED_Magenta: { day: 0.02, night: 2.90, color: 0xff3b9c, lightShow: 2 },
+      Mat_Bamboo_Crown:    { day: 0.05, night: 2.75, color: 0x5cd6ff, lightShow: 3 },
+      Mat_Vending_Display: { day: 0.08, night: 1.40, color: null },
+      Mat_Lamp_Glow:       { day: 0.18, night: 3.40, color: 0xffebb8 },
+      Mat_Car_Headlight:   { day: 0.12, night: 3.10, color: 0xfff0ba },
+      Mat_Car_Taillight:   { day: 0.08, night: 2.60, color: 0xff2020 },
+      Mat_Train_Window:    { day: 0.02, night: 1.85, color: 0xffe49e },
+      Mat_Taxi_Sign_Green: { day: 0.55, night: 2.35, color: 0x24ff92 },
+      Mat_NB_Clock_Face:   { day: 0.15, night: 1.85, color: null },
+      Mat_ZZ_Erqi_RedStar: { day: 0.35, night: 2.85, color: 0xff2b2b },
+      Mat_QD_MayWind_Glow: { day: 0.15, night: 2.25, color: 0xff3b2f },
+    };
+
+    const cityCache = new Map();
+    const MAX_CACHED_CITIES = 5;
+    const forecastCache = {}; // slug -> { fetchedAt, isLive, hi, lo, current, hours[25], summary }
+    const quickTemps = {};    // slug -> number (batch-fetched live temperatures for all 22 cities!)
+    let activeCityRoot = null;
+    let activeAnim = null;
+
+    function disposeSceneObject(obj) {
+      const disposedMats = new Set();
+      const disposedTex = new Set();
+      obj.traverse(child => {
+        if (child.isMesh) {
+          if (child.geometry) child.geometry.dispose();
+          const mats = Array.isArray(child.material) ? child.material : (child.material ? [child.material] : []);
+          for (const mat of mats) {
+            if (disposedMats.has(mat)) continue;
+            disposedMats.add(mat);
+            for (const key of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
+              if (mat[key] && !disposedTex.has(mat[key])) {
+                disposedTex.add(mat[key]);
+                mat[key].dispose();
+              }
+            }
+            mat.dispose();
+          }
+        }
+      });
+    }
+
+    function touchCityCache(slug, entry) {
+      if (cityCache.has(slug)) cityCache.delete(slug);
+      cityCache.set(slug, entry);
+      while (cityCache.size > MAX_CACHED_CITIES) {
+        const oldestKey = cityCache.keys().next().value;
+        const evicted = cityCache.get(oldestKey);
+        if (oldestKey === state.citySlug || evicted?.root === activeCityRoot) break;
+        cityCache.delete(oldestKey);
+        if (evicted) {
+          if (evicted.root.parent) evicted.root.parent.remove(evicted.root);
+          disposeSceneObject(evicted.root);
+        }
+      }
+    }
+
+    function addHeadlightBeams(vehicle, offsetX, yHeight, spreadZ, length, clipPlanes, animBucket) {
+      const coneGeo = new THREE.ConeGeometry(0.18, length, 14, 1, true);
+      coneGeo.translate(0, -length / 2, 0);
+      coneGeo.rotateZ(Math.PI / 2);
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: 0xfff0b8,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        clippingPlanes: clipPlanes,
+      });
+      for (const lz of [-spreadZ, spreadZ]) {
+        const m = new THREE.Mesh(coneGeo, coneMat);
+        m.position.set(offsetX, yHeight, lz);
+        vehicle.add(m);
+      }
+      animBucket.headlightCones.push(coneMat);
+    }
+
+    function applyClippingToSubtree(obj, planes, animBucket) {
+      const clonedMap = new Map();
+      obj.traverse(child => {
+        if (child.isMesh && child.material) {
+          const orig = child.material;
+          let mat = clonedMap.get(orig);
+          if (!mat) {
+            mat = orig.clone();
+            mat.clippingPlanes = planes;
+            mat.clipShadows = true;
+            clonedMap.set(orig, mat);
+            if (EMISSIVE_CONFIG[mat.name]) {
+              if (!animBucket.materials[mat.name]) animBucket.materials[mat.name] = [];
+              animBucket.materials[mat.name].push(mat);
+            }
+          }
+          child.material = mat;
+        }
+      });
+      return clonedMap;
+    }
+
+    function bindCityScene(model, city) {
+      const anim = {
+        train: null, taxi: null, keiVan: null,
+        clouds: [], lanterns: [], pedestrians: [], palmFronds: [], headlightCones: [],
+        materials: {},
+        roadMat: null, roadBaseColor: new THREE.Color(),
+        paGlassMat: null, paGlassDayColor: new THREE.Color(),
+        bambooGlassMat: null, bambooGlassDayColor: new THREE.Color(),
+        cloudMat: null, trafficGreenMat: null, trafficRedMat: null,
+      };
+      const seenMats = new Set();
+      model.traverse(node => {
+        if (node.isMesh) {
+          node.castShadow = true;
+          node.receiveShadow = true;
+          const mat = node.material;
+          if (mat && !seenMats.has(mat)) {
+            seenMats.add(mat);
+            if (mat.name === 'Mat_Road_Asphalt') { anim.roadMat = mat; anim.roadBaseColor.copy(mat.color); }
+            if (mat.name === 'Mat_PA_Glass') { anim.paGlassMat = mat; anim.paGlassDayColor.copy(mat.color); }
+            if (mat.name === 'Mat_Bamboo_Glass') { anim.bambooGlassMat = mat; anim.bambooGlassDayColor.copy(mat.color); }
+            if (mat.name === 'Mat_Cloud') anim.cloudMat = mat;
+            if (mat.name === 'Mat_Traffic_Green') anim.trafficGreenMat = mat;
+            if (mat.name === 'Mat_Traffic_Red') anim.trafficRedMat = mat;
+            if (EMISSIVE_CONFIG[mat.name]) {
+              if (!anim.materials[mat.name]) anim.materials[mat.name] = [];
+              anim.materials[mat.name].push(mat);
+            }
+          }
+        }
+        if (node.name === 'Anim_Train') anim.train = node;
+        if (node.name === 'Anim_Car_Taxi') anim.taxi = node;
+        if (node.name === 'Anim_Car_KeiVan') anim.keiVan = node;
+        if (/^Anim_Cloud_\d+$/.test(node.name)) {
+          anim.clouds.push({ node, basePos: node.position.clone(), phase: anim.clouds.length * 2.4 });
+        }
+        if (/^Anim_Lantern_\d+$/.test(node.name)) {
+          anim.lanterns.push({ node, phase: anim.lanterns.length * 1.45 });
+        }
+        if (node.name.includes('_Frond_')) {
+          anim.palmFronds.push({ node, baseRotX: node.rotation.x, baseRotZ: node.rotation.z, phase: anim.palmFronds.length * 0.7 });
+        }
+        if (/^Anim_Pedestrian_\d+$/.test(node.name)) {
+          let umbrella = null;
+          node.traverse(c => { if (c.name.endsWith('_Umbrella')) umbrella = c; });
+          anim.pedestrians.push({
+            node, umbrella, basePos: node.position.clone(),
+            idx: parseInt(node.name.split('_').pop(), 10),
+          });
+        }
+      });
+
+      const replacedOriginals = new Set();
+      if (anim.train) {
+        for (const orig of applyClippingToSubtree(anim.train, viaductClipPlanes, anim).keys()) replacedOriginals.add(orig);
+        addHeadlightBeams(anim.train, 2.52, 0.18, 0.15, 0.85, viaductClipPlanes, anim);
+      }
+      if (anim.taxi) {
+        for (const orig of applyClippingToSubtree(anim.taxi, roadClipPlanes, anim).keys()) replacedOriginals.add(orig);
+        addHeadlightBeams(anim.taxi, 0.40, 0.15, 0.125, 0.75, roadClipPlanes, anim);
+      }
+      if (anim.keiVan) {
+        for (const orig of applyClippingToSubtree(anim.keiVan, roadClipPlanes, anim).keys()) replacedOriginals.add(orig);
+        addHeadlightBeams(anim.keiVan, 0.38, 0.15, 0.125, 0.72, roadClipPlanes, anim);
+      }
+      if (replacedOriginals.size > 0) {
+        const stillReferenced = new Set();
+        model.traverse(c => { if (c.isMesh && c.material) stillReferenced.add(c.material); });
+        for (const orig of replacedOriginals) {
+          if (!stillReferenced.has(orig)) {
+            const list = anim.materials[orig.name];
+            if (list) {
+              const idx = list.indexOf(orig);
+              if (idx >= 0) list.splice(idx, 1);
+            }
+            orig.dispose();
+          }
+        }
+      }
+
+      const cityPedPaths = city.pedPaths.map(pp => ({
+        a: new THREE.Vector3(...pp.a),
+        b: new THREE.Vector3(...pp.b),
+        speed: pp.speed,
+      }));
+      anim.pedestrians.forEach(p => {
+        p.path = cityPedPaths[p.idx % cityPedPaths.length];
+        p.t = (p.idx * 0.27) % 1.0;
+        p.dir = p.idx % 2 === 0 ? 1 : -1;
+      });
+      anim.clouds.forEach(c => {
+        c.node.traverse(m => { if (m.isMesh) m.castShadow = false; });
+      });
+      return anim;
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. Real-Time + Midnight-Safe 24-Hour Hourly Forecast Engine (Open-Meteo)
+    // -----------------------------------------------------------------------
+    function buildFallbackForecast(city) {
+      const clk = getBeijingClock();
+      const isEarlyMorning = clk.h < 6;
+      const hours = [];
+      for (let i = 0; i <= 24; i++) {
+        const h24 = (6 + i) % 24;
+        const dayRel = isEarlyMorning ? (i < 18 ? -1 : 0) : (i >= 18 ? 1 : 0);
+        const diurnal = Math.sin(((i - 2) / 24) * Math.PI * 2);
+        const temp = Math.round(city.baseTemp + diurnal * 4.2);
+        hours.push({
+          h24, dayRel,
+          temp, apparent: temp - 1, humidity: 58, wind: 12,
+          precipProb: 10, cloudCover: 20, mode: 'clear', label: '晴朗',
+        });
+      }
+      const temps = hours.map(x => x.temp);
+      const hi = Math.max(...temps), lo = Math.min(...temps);
+      const curSlot = hours[Math.min(24, Math.round(clk.timeVal * 24))];
+      return {
+        fetchedAt: Date.now(),
+        isLive: false,
+        hi, lo,
+        current: curSlot,
+        hours,
+        summary: `参考天气 · 最高 ${hi}°  最低 ${lo}°`,
+      };
+    }
+
+    function buildSmartSummary(cur, upcoming24, hi, lo) {
+      const nextSnow = upcoming24.find((h, i) => i > 0 && h.mode === 'snow');
+      const nextStorm = upcoming24.find((h, i) => i > 0 && h.mode === 'storm');
+      const nextRain = upcoming24.find((h, i) => i > 0 && h.mode === 'rain');
+
+      if (cur.mode === 'rain' || cur.mode === 'storm' || cur.mode === 'snow') {
+        const clearing = upcoming24.find((h, i) => i > 0 && (h.mode === 'clear' || h.mode === 'cloudy'));
+        if (clearing) {
+          return `${cur.label} · 预计 ${String(clearing.h24).padStart(2, '0')}:00 转${clearing.label} · 最高 ${hi}° 最低 ${lo}°`;
+        }
+        return `${cur.label} · 最高 ${hi}°  最低 ${lo}° · 湿度 ${cur.humidity}%`;
+      }
+      if (nextSnow) {
+        return `预计 ${String(nextSnow.h24).padStart(2, '0')}:00 有${nextSnow.label} · 最高 ${hi}°  最低 ${lo}°`;
+      }
+      if (nextStorm) {
+        return `预计 ${String(nextStorm.h24).padStart(2, '0')}:00 有雷阵雨 · 最高 ${hi}°  最低 ${lo}°`;
+      }
+      if (nextRain) {
+        return `预计 ${String(nextRain.h24).padStart(2, '0')}:00 有${nextRain.label} · 最高 ${hi}°  最低 ${lo}°`;
+      }
+      return `${cur.label} · 最高 ${hi}°  最低 ${lo}° · 湿度 ${cur.humidity}%`;
+    }
+
+    async function fetchCityForecast(city, force = false) {
+      const cached = forecastCache[city.slug];
+      if (!force && cached && cached.isLive && (Date.now() - cached.fetchedAt) < 10 * 60 * 1000) {
+        return cached;
+      }
+      // Request past_days=1 & forecast_days=2 so 00:00–05:59 aligns accurately to current cycle!
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,cloud_cover,wind_speed_10m&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,weather_code,cloud_cover,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&past_days=1&forecast_days=2&timezone=Asia%2FShanghai`;
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 5500);
+        const res = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(tid);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const curRaw = data.current || {};
+        const hRaw = data.hourly || {};
+        const dRaw = data.daily || {};
+        const times = hRaw.time || [];
+        const clk = getBeijingClock();
+
+        // Exact current hour index inside the 72-hour array (Yesterday 00:00 .. Tomorrow 23:00)
+        let currentIdx = times.indexOf(clk.isoHour);
+        if (currentIdx < 0) currentIdx = 24 + clk.h;
+        const cycleOffset = (((clk.h - 6) % 24) + 24) % 24;
+        const baseOffset = Math.max(0, currentIdx - cycleOffset);
+        const isEarlyMorning = clk.h < 6;
+
+        const readHour = (idx, fallbackH24, dayRel = 0) => {
+          const safeIdx = Math.max(0, Math.min((hRaw.temperature_2m?.length || 1) - 1, idx));
+          const cc = Math.round(hRaw.cloud_cover?.[safeIdx] ?? 15);
+          const cond = mapWmoToCondition(hRaw.weather_code?.[safeIdx] ?? 0, cc);
+          return {
+            h24: fallbackH24,
+            dayRel,
+            temp: Math.round(hRaw.temperature_2m?.[safeIdx] ?? city.baseTemp),
+            apparent: Math.round(hRaw.apparent_temperature?.[safeIdx] ?? hRaw.temperature_2m?.[safeIdx] ?? city.baseTemp),
+            humidity: Math.round(hRaw.relative_humidity_2m?.[safeIdx] ?? 55),
+            wind: Math.round(hRaw.wind_speed_10m?.[safeIdx] ?? 10),
+            precipProb: Math.round(hRaw.precipitation_probability?.[safeIdx] ?? 0),
+            cloudCover: cc,
+            mode: cond.mode,
+            label: cond.label,
+          };
+        };
+
+        // 25 slots for the 06:00 -> 06:00 sun arc covering the active 24h cycle
+        const hours = [];
+        for (let i = 0; i <= 24; i++) {
+          const h24 = (6 + i) % 24;
+          const dayRel = isEarlyMorning ? (i < 18 ? -1 : 0) : (i >= 18 ? 1 : 0);
+          hours.push(readHour(baseOffset + i, h24, dayRel));
+        }
+
+        // Next 20 real upcoming hours starting from currentIdx for smart summary
+        const upcoming24 = [];
+        for (let k = 0; k < 20; k++) {
+          upcoming24.push(readHour(currentIdx + k, (clk.h + k) % 24, 0));
+        }
+
+        const curCC = Math.round(curRaw.cloud_cover ?? 15);
+        const curCond = mapWmoToCondition(curRaw.weather_code ?? 0, curCC);
+        const current = {
+          h24: clk.h,
+          dayRel: 0,
+          temp: Math.round(curRaw.temperature_2m ?? city.baseTemp),
+          apparent: Math.round(curRaw.apparent_temperature ?? curRaw.temperature_2m ?? city.baseTemp),
+          humidity: Math.round(curRaw.relative_humidity_2m ?? 55),
+          wind: Math.round(curRaw.wind_speed_10m ?? 10),
+          cloudCover: curCC,
+          precipProb: upcoming24[0]?.precipProb ?? 0,
+          mode: curCond.mode,
+          label: curCond.label,
+        };
+        // daily[1] is Today when past_days=1!
+        const hi = Math.round(dRaw.temperature_2m_max?.[1] ?? dRaw.temperature_2m_max?.[0] ?? Math.max(...hours.map(x => x.temp)));
+        const lo = Math.round(dRaw.temperature_2m_min?.[1] ?? dRaw.temperature_2m_min?.[0] ?? Math.min(...hours.map(x => x.temp)));
+        const parsed = {
+          fetchedAt: Date.now(),
+          isLive: true,
+          hi, lo,
+          current,
+          hours,
+          summary: buildSmartSummary(current, upcoming24, hi, lo),
+        };
+        forecastCache[city.slug] = parsed;
+        quickTemps[city.slug] = current.temp;
+        return parsed;
+      } catch (err) {
+        console.warn('Weather fetch fallback:', err.message);
+        return buildFallbackForecast(city);
+      }
+    }
+
+    // Batch-fetch live temperatures for all 22 cities in 1 lightweight call (iOS Weather city-list feel!)
+    async function batchFetchAllCityTemps() {
+      try {
+        const lats = CITY_SPECS.map(c => c.lat).join(',');
+        const lons = CITY_SPECS.map(c => c.lon).join(',');
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m&timezone=Asia%2FShanghai`);
+        if (!res.ok) return;
+        const arr = await res.json();
+        if (Array.isArray(arr)) {
+          arr.forEach((item, i) => {
+            const temp = item?.current?.temperature_2m;
+            if (typeof temp === 'number' && CITY_SPECS[i]) {
+              quickTemps[CITY_SPECS[i].slug] = Math.round(temp);
+            }
+          });
+          renderCityGrid(citySearchEl.value);
+        }
+      } catch (_) {}
+    }
+
+    // -----------------------------------------------------------------------
+    // 8. Unified Atmosphere & Real-Forecast Renderer
+    // -----------------------------------------------------------------------
+    const state = {
+      citySlug: 'shenzhen',
+      isLiveNow: true,
+      timeVal: getBeijingClock().timeVal,
+      nowTimeVal: getBeijingClock().timeVal,
+      playingDay: false,
+      playProgress: 0,
+      playStartVal: 0,
+      playStartedLive: true,
+      forecast: null,
+      rainAmount: 0.0,
+      snowAmount: 0.0,
+      fogAmount: 0.0,
+      stormAmount: 0.0,
+      cloudyAmount: 0.0,
+      nightFactor: 0.0,
+      lightningFlash: 0.0,
+      nextLightningAt: 4.5,
+      camAnim: null,
+      firstLoadDone: false,
+      isLocating: false,
+    };
+
+    const TIME_KEYFRAMES = [
+      { t: 0.00, skyTop: '#9dbce6', skyMid: '#ebcfcb', skyBot: '#f7ddc4', sunCol: '#ffcb94', sunInt: 2.15, hemiSky: '#c4d6f2', hemiGnd: '#806a60', hemiInt: 0.62, cloud: '#ffe6d8', night: 0.20 },
+      { t: 0.16, skyTop: '#7eb6e8', skyMid: '#cae2f6', skyBot: '#edf0ea', sunCol: '#fff7e8', sunInt: 2.95, hemiSky: '#dceeff', hemiGnd: '#8c8076', hemiInt: 0.74, cloud: '#faf8f5', night: 0.00 },
+      { t: 0.396,skyTop: '#88bbe8', skyMid: '#d4e6f5', skyBot: '#efeae0', sunCol: '#fff4e0', sunInt: 3.05, hemiSky: '#dceaff', hemiGnd: '#8c8076', hemiInt: 0.72, cloud: '#faf8f5', night: 0.00 },
+      { t: 0.479,skyTop: '#7e6ca8', skyMid: '#e3968c', skyBot: '#fcc08e', sunCol: '#ff8a33', sunInt: 3.10, hemiSky: '#6b5591', hemiGnd: '#3a2c4a', hemiInt: 0.44, cloud: '#ffcba8', night: 0.42 },
+      { t: 0.56, skyTop: '#242654', skyMid: '#373166', skyBot: '#463b73', sunCol: '#6984e8', sunInt: 0.24, hemiSky: '#263063', hemiGnd: '#0d1024', hemiInt: 0.20, cloud: '#343c6e', night: 0.92 },
+      { t: 0.64, skyTop: '#161b42', skyMid: '#1f2554', skyBot: '#292f63', sunCol: '#6482eb', sunInt: 0.22, hemiSky: '#222d5e', hemiGnd: '#0a0d1c', hemiInt: 0.16, cloud: '#2a3363', night: 1.00 },
+      { t: 0.78, skyTop: '#121638', skyMid: '#1a1f47', skyBot: '#222854', sunCol: '#5c78db', sunInt: 0.20, hemiSky: '#1e2754', hemiGnd: '#090b17', hemiInt: 0.15, cloud: '#262e59', night: 1.00 },
+      { t: 0.91, skyTop: '#4a4378', skyMid: '#806696', skyBot: '#c293ad', sunCol: '#9f9be0', sunInt: 0.55, hemiSky: '#686299', hemiGnd: '#2d263d', hemiInt: 0.38, cloud: '#5d608f', night: 0.65 },
+      { t: 1.00, skyTop: '#9dbce6', skyMid: '#ebcfcb', skyBot: '#f7ddc4', sunCol: '#ffcb94', sunInt: 2.15, hemiSky: '#c4d6f2', hemiGnd: '#806a60', hemiInt: 0.62, cloud: '#ffe6d8', night: 0.20 },
+    ];
+
+    const cA = new THREE.Color(), cB = new THREE.Color(), cOut = new THREE.Color();
+    const nightRoadCol = new THREE.Color('#131824');
+    const frostRoadCol = new THREE.Color('#7f8fa3');
+    const nightGlassCol = new THREE.Color('#0c182e');
+    function lerpHex(h1, h2, f) {
+      cA.set(h1); cB.set(h2);
+      cOut.copy(cA).lerp(cB, f);
+      return '#' + cOut.getHexString();
+    }
+    function mixHex(h, targetHex, amt) {
+      return lerpHex(h, targetHex, THREE.MathUtils.clamp(amt, 0, 1));
+    }
+
+    const cityNameEl = document.getElementById('city-name');
+    const cityTriggerBtn = document.getElementById('city-trigger');
+    const cityLoadingDot = document.getElementById('city-loading-dot');
+    const forecastSummaryEl = document.getElementById('forecast-summary');
+    const tempHeroEl = document.getElementById('temp-hero');
+    const tempSubEl = document.getElementById('temp-sub');
+    const timeReadoutEl = document.getElementById('time-readout');
+    const returnNowBtn = document.getElementById('return-now-btn');
+    const timeSlider = document.getElementById('time-slider');
+    const arcActive = document.getElementById('arc-active');
+    const arcKnob = document.getElementById('arc-knob');
+    const arcHalo = document.getElementById('arc-halo');
+    const arcNowDot = document.getElementById('arc-now-dot');
+
+    const ARC_LEN = arcActive.getTotalLength();
+
+    function sampleForecastAt(t) {
+      const fc = state.forecast;
+      if (!fc) return null;
+      if (state.isLiveNow) return fc.current;
+      const pos = THREE.MathUtils.clamp(t, 0, 1) * 24;
+      const i0 = Math.min(24, Math.floor(pos));
+      const i1 = Math.min(24, Math.ceil(pos));
+      const frac = pos - i0;
+      const a = fc.hours[i0], b = fc.hours[i1];
+      const pick = frac < 0.5 ? a : b;
+      return {
+        h24: pick.h24,
+        dayRel: pick.dayRel,
+        temp: Math.round(THREE.MathUtils.lerp(a.temp, b.temp, frac)),
+        apparent: Math.round(THREE.MathUtils.lerp(a.apparent, b.apparent, frac)),
+        humidity: Math.round(THREE.MathUtils.lerp(a.humidity, b.humidity, frac)),
+        wind: Math.round(THREE.MathUtils.lerp(a.wind, b.wind, frac)),
+        cloudCover: Math.round(THREE.MathUtils.lerp(a.cloudCover, b.cloudCover, frac)),
+        precipProb: pick.precipProb,
+        mode: pick.mode,
+        label: pick.label,
+      };
+    }
+
+    function positionArcMarker(el, tNorm) {
+      const pt = arcActive.getPointAtLength(ARC_LEN * THREE.MathUtils.clamp(tNorm, 0, 1));
+      el.style.left = `${(pt.x / 500) * 100}%`;
+      el.style.top = `${(pt.y / 44) * 100}%`;
+    }
+
+    function updateSunArc(t) {
+      const clamped = THREE.MathUtils.clamp(t, 0, 1);
+      arcActive.style.strokeDasharray = `${ARC_LEN}`;
+      arcActive.style.strokeDashoffset = `${ARC_LEN * (1 - clamped)}`;
+      positionArcMarker(arcKnob, clamped);
+      positionArcMarker(arcHalo, clamped);
+
+      const isNight = state.nightFactor > 0.55;
+      const knobCol = isNight ? '#e8eefc' : '#f5b82e';
+      arcKnob.style.background = knobCol;
+      arcHalo.style.background = knobCol;
+
+      positionArcMarker(arcNowDot, state.nowTimeVal);
+      arcNowDot.style.opacity = state.isLiveNow ? '0' : '0.42';
+    }
+
+    function updateAtmosphere(t) {
+      t = THREE.MathUtils.clamp(t, 0, 1);
+      let k0 = TIME_KEYFRAMES[0], k1 = TIME_KEYFRAMES[TIME_KEYFRAMES.length - 1];
+      for (let i = 0; i < TIME_KEYFRAMES.length - 1; i++) {
+        if (t >= TIME_KEYFRAMES[i].t && t <= TIME_KEYFRAMES[i + 1].t) {
+          k0 = TIME_KEYFRAMES[i]; k1 = TIME_KEYFRAMES[i + 1]; break;
+        }
+      }
+      const span = Math.max(1e-5, k1.t - k0.t);
+      const f = THREE.MathUtils.smoothstep((t - k0.t) / span, 0, 1);
+
+      const night = THREE.MathUtils.lerp(k0.night, k1.night, f);
+      state.nightFactor = night;
+
+      const sample = sampleForecastAt(t);
+      const wm = sample ? sample.mode : 'clear';
+      const rain = wm === 'rain' ? 0.85 : (wm === 'storm' ? 1.0 : 0.0);
+      const storm = wm === 'storm' ? 1.0 : 0.0;
+      const snow = wm === 'snow' ? 1.0 : 0.0;
+      const fog = wm === 'fog' ? 1.0 : (wm === 'storm' ? 0.25 : 0.0);
+      const ccVal = sample ? sample.cloudCover : 15;
+      const cloudy = (wm === 'cloudy' || wm === 'rain' || wm === 'storm')
+        ? (wm === 'storm' ? 0.95 : Math.max(0.45, ccVal / 100))
+        : (ccVal > 40 ? (ccVal - 40) / 140 : 0.0);
+
+      if (storm < 0.5 && state.lightningFlash > 0) {
+        state.lightningFlash = 0;
+        lightningLight.intensity = 0;
+      }
+
+      state.rainAmount = rain;
+      state.stormAmount = storm;
+      state.snowAmount = snow;
+      state.fogAmount = fog;
+      state.cloudyAmount = cloudy;
+
+      let skyTop = lerpHex(k0.skyTop, k1.skyTop, f);
+      let skyMid = lerpHex(k0.skyMid, k1.skyMid, f);
+      let skyBot = lerpHex(k0.skyBot, k1.skyBot, f);
+
+      if (cloudy > 0) {
+        const overTop = night > 0.5 ? '#121833' : '#73859c';
+        const overMid = night > 0.5 ? '#1b2242' : '#aab8c7';
+        const overBot = night > 0.5 ? '#262e52' : '#cfd6de';
+        skyTop = mixHex(skyTop, overTop, cloudy * 0.60);
+        skyMid = mixHex(skyMid, overMid, cloudy * 0.56);
+        skyBot = mixHex(skyBot, overBot, cloudy * 0.52);
+      }
+      if (fog > 0) {
+        const fogCol = night > 0.5 ? '#2b3454' : '#dce3eb';
+        skyTop = mixHex(skyTop, fogCol, fog * 0.68);
+        skyMid = mixHex(skyMid, fogCol, fog * 0.78);
+        skyBot = mixHex(skyBot, fogCol, fog * 0.85);
+      }
+      if (snow > 0) {
+        const snowTop = night > 0.5 ? '#1c2a4a' : '#9ab4cf';
+        const snowMid = night > 0.5 ? '#29395e' : '#d6e3f0';
+        const snowBot = night > 0.5 ? '#364970' : '#eef4fa';
+        skyTop = mixHex(skyTop, snowTop, 0.58);
+        skyMid = mixHex(skyMid, snowMid, 0.62);
+        skyBot = mixHex(skyBot, snowBot, 0.68);
+      }
+      if (state.lightningFlash > 0.02) {
+        skyTop = mixHex(skyTop, '#dceaff', state.lightningFlash * 0.75);
+        skyMid = mixHex(skyMid, '#eef5ff', state.lightningFlash * 0.65);
+      }
+      updateWebGLSky(skyTop, skyMid, skyBot);
+
+      sceneFog.color.set(skyBot);
+      sceneFog.density = fog * 0.026 + snow * 0.008 + storm * 0.006;
+
+      // Keep crisp dark ink over bright peach sunset/dawn; switch to white ink once sky truly deepens
+      document.body.classList.toggle('night-ui', night > 0.54 || (storm > 0.5 && night > 0.36));
+
+      const sunDim = 1.0 - cloudy * 0.34 - fog * 0.42 - storm * 0.24 - snow * 0.22;
+      sunLight.color.set(lerpHex(k0.sunCol, k1.sunCol, f));
+      sunLight.intensity = Math.max(0.16, THREE.MathUtils.lerp(k0.sunInt, k1.sunInt, f) * Math.max(0.30, sunDim));
+
+      const daylightPhase = Math.sin(THREE.MathUtils.clamp(t / 0.52, 0, 1) * Math.PI);
+      const sunElev = THREE.MathUtils.lerp(3.8, 14.5, Math.pow(daylightPhase, 0.75));
+      const sunX = THREE.MathUtils.lerp(-13.5, -8.5, daylightPhase);
+      const sunZ = THREE.MathUtils.lerp(8.5, 4.8, daylightPhase);
+      sunLight.position.set(sunX, night > 0.7 ? 12.0 : sunElev, sunZ);
+
+      hemiLight.color.set(lerpHex(k0.hemiSky, k1.hemiSky, f));
+      hemiLight.groundColor.set(lerpHex(k0.hemiGnd, k1.hemiGnd, f));
+      hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiInt, k1.hemiInt, f) * (1.0 + fog * 0.22 + snow * 0.18 - storm * 0.18);
+      fillLight.intensity = THREE.MathUtils.lerp(0.46, 0.07, night);
+      scene.environmentIntensity = THREE.MathUtils.lerp(0.50, 0.11 + rain * 0.08, night);
+
+      bloomPass.strength = THREE.MathUtils.lerp(0.04, 0.44, night) + state.lightningFlash * 0.20;
+      bloomPass.threshold = THREE.MathUtils.lerp(1.06, 0.96, night);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(1.02, 0.98, night);
+
+      const city = CITIES[state.citySlug];
+      nightLights.cbdMain.color.setHex(city.accent);
+      nightLights.neonSide.color.setHex(city.side);
+      nightLights.shelter.position.set(...city.shelterLightPos);
+
+      const lampBoost = Math.max(night, storm * 0.45, fog * 0.25);
+      nightLights.shop.intensity     = lampBoost * 3.3;
+      nightLights.neonSide.intensity = lampBoost * 2.0;
+      nightLights.cbdMain.intensity  = lampBoost * 2.4;
+      nightLights.podium.intensity   = lampBoost * 1.3;
+      nightLights.lampL.intensity    = lampBoost * 1.8;
+      nightLights.lampR.intensity    = lampBoost * 1.8;
+      nightLights.shelter.intensity  = lampBoost * 1.2;
+      nightLights.traffic.intensity  = 0.2 + lampBoost * 1.1;
+
+      for (const sp of streetPools) {
+        sp.mesh.material.opacity = sp.maxOp * lampBoost * (0.65 + rain * 0.45);
+      }
+
+      if (activeAnim) {
+        const coneOp = Math.max(THREE.MathUtils.smoothstep(night, 0.55, 0.85), storm * 0.45) * 0.24;
+        for (const hm of activeAnim.headlightCones) hm.opacity = coneOp;
+
+        const emBlend = Math.max(night, storm * 0.42);
+        for (const [name, cfg] of Object.entries(EMISSIVE_CONFIG)) {
+          const list = activeAnim.materials[name];
+          if (!list) continue;
+          const intensity = THREE.MathUtils.lerp(cfg.day, cfg.night, emBlend);
+          for (const mat of list) {
+            mat.emissiveIntensity = intensity;
+            if (cfg.color !== null) mat.emissive.setHex(cfg.color);
+          }
+        }
+        if (activeAnim.roadMat) {
+          const wet = Math.max(rain, night * 0.62);
+          activeAnim.roadMat.roughness = THREE.MathUtils.lerp(0.84, 0.14, wet);
+          activeAnim.roadMat.metalness = THREE.MathUtils.lerp(0.02, 0.28, rain);
+          activeAnim.roadMat.envMapIntensity = THREE.MathUtils.lerp(0.55, 2.8, rain);
+          activeAnim.roadMat.color.copy(activeAnim.roadBaseColor).lerp(nightRoadCol, night * 0.62);
+          if (snow > 0.1) activeAnim.roadMat.color.lerp(frostRoadCol, snow * (night > 0.5 ? 0.18 : 0.38));
+        }
+        if (activeAnim.paGlassMat) {
+          activeAnim.paGlassMat.color.copy(activeAnim.paGlassDayColor).lerp(nightGlassCol, night * 0.72);
+        }
+        if (activeAnim.bambooGlassMat) {
+          activeAnim.bambooGlassMat.color.copy(activeAnim.bambooGlassDayColor).lerp(nightGlassCol, night * 0.72);
+        }
+        if (activeAnim.cloudMat) {
+          cA.set(lerpHex(k0.cloud, k1.cloud, f));
+          if (cloudy > 0.1) cA.lerp(cB.set(night > 0.5 ? '#262f5c' : '#96a5b8'), cloudy * 0.55);
+          if (storm > 0.1)  cA.lerp(cB.set('#1f2647'), storm * 0.65);
+          activeAnim.cloudMat.color.copy(cA);
+        }
+      }
+
+      rainMat.opacity = rain * (storm > 0.5 ? 0.54 : 0.38);
+      snowMat.opacity = snow * 0.90;
+
+      // Update Pure Product Typography (never show stale previous-city temp!)
+      cityNameEl.textContent = city.nameCn;
+      if (!sample) {
+        tempHeroEl.textContent = '--°';
+        tempSubEl.textContent = '';
+        forecastSummaryEl.textContent = '正在更新实时天气…';
+        timeReadoutEl.textContent = state.isLiveNow ? `现在 ${formatTime24(t, true)}` : formatTime24(t, false);
+        document.title = `${city.nameCn} · 实景天气`;
+      } else {
+        tempHeroEl.textContent = `${sample.temp}°`;
+        if (state.isLiveNow) {
+          tempSubEl.textContent = `${sample.label} · 体感 ${sample.apparent}°`;
+          timeReadoutEl.textContent = `现在 ${formatTime24(t, true)}`;
+        } else {
+          const precipNote = sample.precipProb >= 20 ? ` · 降水 ${sample.precipProb}%` : ` · 体感 ${sample.apparent}°`;
+          tempSubEl.textContent = `${sample.label}${precipNote}`;
+          timeReadoutEl.textContent = formatTime24(t, false, sample.dayRel);
+        }
+        forecastSummaryEl.textContent = state.forecast.summary;
+        document.title = `${city.nameCn} ${sample.temp}° · 实景天气`;
+        timeSlider.setAttribute('aria-valuetext', `${timeReadoutEl.textContent}，${sample.label}，${sample.temp}°`);
+      }
+      returnNowBtn.classList.toggle('visible', !state.isLiveNow);
+
+      timeSlider.value = t.toFixed(3);
+      updateSunArc(t);
+    }
+
+    // -----------------------------------------------------------------------
+    // 9. City Loader, Camera Reset & Geolocation
+    // -----------------------------------------------------------------------
+    const gltfLoader = new GLTFLoader();
+    let loadingToken = 0;
+
+    function resetCamera(instant = false) {
+      const hero = getHeroCamera(CITIES[state.citySlug]);
+      if (instant) {
+        state.camAnim = null;
+        camera.position.copy(hero.pos);
+        controls.target.copy(hero.target);
+        controls.update();
+      } else {
+        // Spherical orbit interpolation so resetting from opposite side arcs cleanly around the island!
+        const startOffset = camera.position.clone().sub(controls.target);
+        const endOffset = hero.pos.clone().sub(hero.target);
+        const sSph = new THREE.Spherical().setFromVector3(startOffset);
+        const eSph = new THREE.Spherical().setFromVector3(endOffset);
+        let dTheta = eSph.theta - sSph.theta;
+        while (dTheta > Math.PI) dTheta -= Math.PI * 2;
+        while (dTheta < -Math.PI) dTheta += Math.PI * 2;
+        state.camAnim = {
+          sSph, eSph, dTheta,
+          startTarget: controls.target.clone(),
+          endTarget: hero.target.clone(),
+          t: 0,
+        };
+      }
+    }
+
+    async function selectCity(slug, { persist = true } = {}) {
+      const city = CITIES[slug];
+      if (!city) return false;
+      const myToken = ++loadingToken;
+
+      const forecastPromise = fetchCityForecast(city);
+      let entry = cityCache.get(slug);
+
+      if (!entry) {
+        if (!state.firstLoadDone) {
+          loaderRing.style.display = '';
+          loaderRetry.classList.remove('visible');
+          loaderCity.textContent = city.nameCn;
+          loaderSub.textContent = '正在加载城市实景…';
+        } else {
+          cityLoadingDot.classList.add('visible');
+        }
+        try {
+          const gltf = await new Promise((resolve, reject) => {
+            gltfLoader.load(city.glb, resolve, undefined, reject);
+          });
+          if (myToken !== loadingToken) {
+            disposeSceneObject(gltf.scene);
+            return false;
+          }
+          const animBucket = bindCityScene(gltf.scene, city);
+          entry = { root: gltf.scene, anim: animBucket };
+        } catch (err) {
+          if (myToken !== loadingToken) return false;
+          console.error(`Load failed for ${slug}:`, err);
+          cityLoadingDot.classList.remove('visible');
+          if (!state.firstLoadDone) {
+            loaderRing.style.display = 'none';
+            loaderCity.textContent = '暂无法加载城市实景';
+            loaderSub.textContent = location.protocol === 'file:'
+              ? '当前页面需通过 HTTP 服务访问'
+              : '请检查网络连接后重试';
+            loaderRetry.classList.add('visible');
+          } else {
+            showToast(`${city.nameCn}加载失败，请稍后重试`);
+          }
+          return false;
+        }
+      }
+
+      if (myToken !== loadingToken) return false;
+
+      state.citySlug = slug;
+      if (persist) {
+        try { localStorage.setItem('city_weather_last_slug', slug); } catch (_) {}
+      }
+      if (activeCityRoot && activeCityRoot !== entry.root) {
+        dioramaPivot.remove(activeCityRoot);
+      }
+      activeCityRoot = entry.root;
+      activeAnim = entry.anim;
+      if (activeCityRoot.parent !== dioramaPivot) {
+        dioramaPivot.add(activeCityRoot);
+      }
+      touchCityCache(slug, entry);
+      cityLoadingDot.classList.remove('visible');
+
+      // Use fresh cached forecast immediately if available, else null (never flash old city's temp!)
+      const cachedFc = forecastCache[slug];
+      state.forecast = (cachedFc && cachedFc.isLive && (Date.now() - cachedFc.fetchedAt) < 10 * 60 * 1000)
+        ? cachedFc
+        : null;
+
+      resetCamera(!state.firstLoadDone);
+      state.isLiveNow = true;
+      state.playingDay = false;
+      updatePlayBtn();
+      const clk = getBeijingClock();
+      state.nowTimeVal = clk.timeVal;
+      state.timeVal = clk.timeVal;
+      updateAtmosphere(state.timeVal);
+
+      if (!state.firstLoadDone) {
+        state.firstLoadDone = true;
+        loaderEl.classList.add('hidden');
+        batchFetchAllCityTemps();
+      }
+
+      const fc = await forecastPromise;
+      if (myToken !== loadingToken) return false;
+      state.forecast = fc;
+      if (!fc.isLive) showToast('实时气象暂不可用，已展示参考天气');
+      if (state.isLiveNow) {
+        const c2 = getBeijingClock();
+        state.nowTimeVal = c2.timeVal;
+        state.timeVal = c2.timeVal;
+      }
+      updateAtmosphere(state.timeVal);
+      renderCityGrid(citySearchEl.value);
+      return true;
+    }
+
+    loaderRetry.addEventListener('click', () => selectCity(state.citySlug, { persist: false }));
+
+    const locateBtn = document.getElementById('locate-btn');
+    const sheetLocateBtn = document.getElementById('sheet-locate-btn');
+    function locateNearestCity({ silentError = false } = {}) {
+      if (state.isLocating) return;
+      if (!navigator.geolocation) {
+        if (!silentError) showToast('当前浏览器不支持定位');
+        return;
+      }
+      state.isLocating = true;
+      locateBtn.classList.add('locating');
+      sheetLocateBtn.querySelector('span').textContent = '正在定位…';
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          state.isLocating = false;
+          locateBtn.classList.remove('locating');
+          sheetLocateBtn.querySelector('span').textContent = '定位当前城市';
+          const { latitude, longitude } = pos.coords;
+          let best = CITY_SPECS[0], bestDist = Infinity;
+          for (const c of CITY_SPECS) {
+            const d = haversineKm(latitude, longitude, c.lat, c.lon);
+            if (d < bestDist) { bestDist = d; best = c; }
+          }
+          setSheetOpen(false);
+          const ok = await selectCity(best.slug);
+          if (ok && !silentError) {
+            showToast(bestDist > 200 ? `已切换至最近城市：${best.nameCn}` : `已定位至 ${best.nameCn}`);
+          }
+        },
+        (err) => {
+          state.isLocating = false;
+          locateBtn.classList.remove('locating');
+          sheetLocateBtn.querySelector('span').textContent = '定位当前城市';
+          if (!silentError) {
+            const msg = err?.code === 1
+              ? '未获得位置权限，请手动选择城市'
+              : err?.code === 3
+                ? '定位超时，请稍后重试或手动选择'
+                : '暂时无法获取当前位置，请手动选择';
+            showToast(msg);
+          }
+        },
+        { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // 10. City Picker Sheet & Pure Product Interactions
+    // -----------------------------------------------------------------------
+    const citySheetEl = document.getElementById('city-sheet');
+    const citySearchEl = document.getElementById('city-search');
+    const cityGridEl = document.getElementById('city-grid');
+
+    function renderCityGrid(filter = '') {
+      const norm = (s) => s.toLowerCase().replace(/[’'‘`]/g, '');
+      const raw = filter.trim();
+      const q = norm(raw);
+      const list = CITY_SPECS.filter(c =>
+        !q || c.nameCn.includes(raw) || norm(c.nameEn).includes(q) || c.slug.includes(q)
+      );
+      cityGridEl.innerHTML = '';
+      if (list.length === 0) {
+        cityGridEl.innerHTML = '<div class="city-empty">未找到匹配城市</div>';
+        return;
+      }
+      for (const c of list) {
+        const t = forecastCache[c.slug]?.current?.temp ?? quickTemps[c.slug];
+        const tempStr = typeof t === 'number' ? `${t}°` : '';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'city-item' + (c.slug === state.citySlug ? ' active' : '');
+        btn.dataset.slug = c.slug;
+        btn.innerHTML = `<span class="city-item-name">${c.nameCn}</span><span class="city-item-temp">${tempStr}</span>`;
+        btn.addEventListener('click', () => {
+          setSheetOpen(false);
+          selectCity(c.slug);
+        });
+        cityGridEl.appendChild(btn);
+      }
+    }
+
+    function setSheetOpen(open, restoreFocus = false) {
+      citySheetEl.classList.toggle('open', open);
+      cityTriggerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        citySearchEl.value = '';
+        renderCityGrid('');
+        if (window.matchMedia('(pointer: fine)').matches) {
+          setTimeout(() => citySearchEl.focus(), 40);
+        }
+      } else {
+        citySearchEl.value = '';
+        if (restoreFocus) cityTriggerBtn.focus();
+      }
+    }
+
+    renderCityGrid('');
+    cityTriggerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSheetOpen(!citySheetEl.classList.contains('open'));
+    });
+    citySearchEl.addEventListener('input', () => renderCityGrid(citySearchEl.value));
+    citySearchEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const firstBtn = cityGridEl.querySelector('.city-item');
+        if (firstBtn) firstBtn.click();
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (citySheetEl.classList.contains('open') && !citySheetEl.contains(e.target) && !cityTriggerBtn.contains(e.target)) {
+        setSheetOpen(false);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && citySheetEl.classList.contains('open')) setSheetOpen(false, true);
+    });
+
+    locateBtn.addEventListener('click', () => locateNearestCity());
+    sheetLocateBtn.addEventListener('click', () => locateNearestCity());
+    renderer.domElement.addEventListener('dblclick', () => resetCamera(false));
+
+    // Mobile double-tap camera reset (dblclick is suppressed by touch-action: none on touch devices)
+    let lastTapTime = 0, lastTapX = 0, lastTapY = 0;
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'touch' || !e.isPrimary) return;
+      const now = performance.now();
+      if (now - lastTapTime < 280 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 28) {
+        resetCamera(false);
+        lastTapTime = 0;
+      } else {
+        lastTapTime = now; lastTapX = e.clientX; lastTapY = e.clientY;
+      }
+    });
+
+    // WebGL context-loss recovery
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      showToast('画面渲染已暂停，正在恢复…', 4000);
+    });
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      updateAtmosphere(state.timeVal);
+    });
+
+    // 24h Forecast Scrubber + Play Day
+    const playBtn = document.getElementById('play-btn');
+    const playText = document.getElementById('play-text');
+    const playIcon = document.getElementById('play-icon');
+    const SVG_PLAY = '<svg width="10" height="11" viewBox="0 0 10 12" fill="currentColor"><polygon points="1,0.5 9.5,6 1,11.5"/></svg>';
+    const SVG_PAUSE = '<svg width="10" height="11" viewBox="0 0 10 12" fill="currentColor"><rect x="1" y="1" width="3" height="10" rx="1"/><rect x="6" y="1" width="3" height="10" rx="1"/></svg>';
+
+    function updatePlayBtn() {
+      playText.textContent = state.playingDay ? '暂停' : '预览全天';
+      playIcon.innerHTML = state.playingDay ? SVG_PAUSE : SVG_PLAY;
+    }
+
+    timeSlider.addEventListener('input', (e) => {
+      state.isLiveNow = false;
+      state.playingDay = false;
+      updatePlayBtn();
+      state.timeVal = parseFloat(e.target.value);
+      updateAtmosphere(state.timeVal);
+    });
+
+    playBtn.addEventListener('click', () => {
+      state.playingDay = !state.playingDay;
+      if (state.playingDay) {
+        state.playStartedLive = state.isLiveNow;
+        state.playStartVal = state.timeVal;
+        state.playProgress = 0;
+        state.isLiveNow = false;
+      }
+      updatePlayBtn();
+      updateAtmosphere(state.timeVal);
+    });
+
+    returnNowBtn.addEventListener('click', () => {
+      state.isLiveNow = true;
+      state.playingDay = false;
+      updatePlayBtn();
+      const clk = getBeijingClock();
+      state.nowTimeVal = clk.timeVal;
+      state.timeVal = clk.timeVal;
+      updateAtmosphere(state.timeVal);
+    });
+
+    async function refreshLiveWeatherIfStale() {
+      if (!activeAnim) return;
+      const clk = getBeijingClock();
+      state.nowTimeVal = clk.timeVal;
+      if (state.isLiveNow && !state.playingDay) {
+        state.timeVal = clk.timeVal;
+        updateAtmosphere(state.timeVal);
+      }
+      const fc = state.forecast;
+      if (!fc || !fc.isLive || (Date.now() - fc.fetchedAt) > 10 * 60 * 1000) {
+        const slug = state.citySlug;
+        const tok = loadingToken;
+        const fresh = await fetchCityForecast(CITIES[slug], true);
+        if (state.citySlug === slug && loadingToken === tok && fresh.isLive) {
+          state.forecast = fresh;
+          updateAtmosphere(state.timeVal);
+        }
+      }
+    }
+    setInterval(refreshLiveWeatherIfStale, 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refreshLiveWeatherIfStale();
+    });
+
+    // -----------------------------------------------------------------------
+    // 11. Vehicle Curves & Animation Loop
+    // -----------------------------------------------------------------------
+    const taxiCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-4.85, -0.04, 2.32),
+      new THREE.Vector3(-1.50, -0.04, 2.32),
+      new THREE.Vector3( 1.55, -0.04, 2.32),
+      new THREE.Vector3( 2.28, -0.04, 2.15),
+      new THREE.Vector3( 2.46, -0.04, 1.45),
+      new THREE.Vector3( 2.46, -0.04, -1.50),
+      new THREE.Vector3( 2.46, -0.04, -4.85),
+    ]);
+    const keiCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3( 1.74, -0.04, -4.85),
+      new THREE.Vector3( 1.74, -0.04, -1.50),
+      new THREE.Vector3( 1.74, -0.04,  1.00),
+      new THREE.Vector3( 1.56, -0.04,  1.50),
+      new THREE.Vector3( 0.90, -0.04,  1.62),
+      new THREE.Vector3(-1.80, -0.04,  1.62),
+      new THREE.Vector3(-4.85, -0.04,  1.62),
+    ]);
+
+    const clock = new THREE.Clock();
+    let elapsed = 0;
+    const tmpPos = new THREE.Vector3();
+    const tmpTan = new THREE.Vector3();
+    const lightShowCol = new THREE.Color();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      elapsed += dt;
+
+      if (state.playingDay) {
+        state.playProgress += dt / 18.0;
+        if (state.playProgress >= 1.0) {
+          // Completed one full 24h preview cleanly -> pause and return to starting state
+          state.playingDay = false;
+          state.isLiveNow = state.playStartedLive;
+          state.timeVal = state.playStartedLive ? getBeijingClock().timeVal : state.playStartVal;
+          updatePlayBtn();
+        } else {
+          state.timeVal = (state.playStartVal + state.playProgress) % 1.0;
+        }
+        updateAtmosphere(state.timeVal);
+      }
+
+      if (state.stormAmount > 0.5) {
+        if (elapsed >= state.nextLightningAt) {
+          state.lightningFlash = 1.0;
+          state.nextLightningAt = elapsed + 3.2 + Math.random() * 4.2;
+        }
+        if (state.lightningFlash > 0.01) {
+          state.lightningFlash = Math.max(0, state.lightningFlash - dt * 4.8);
+          lightningLight.intensity = state.lightningFlash * 5.2;
+          updateAtmosphere(state.timeVal);
+        } else {
+          lightningLight.intensity = 0.0;
+        }
+      }
+
+      if (state.camAnim) {
+        state.camAnim.t = Math.min(1, state.camAnim.t + dt * 2.2);
+        const e = 1 - Math.pow(1 - state.camAnim.t, 3);
+        const curSph = new THREE.Spherical(
+          THREE.MathUtils.lerp(state.camAnim.sSph.radius, state.camAnim.eSph.radius, e),
+          THREE.MathUtils.lerp(state.camAnim.sSph.phi, state.camAnim.eSph.phi, e),
+          state.camAnim.sSph.theta + state.camAnim.dTheta * e
+        );
+        controls.target.lerpVectors(state.camAnim.startTarget, state.camAnim.endTarget, e);
+        camera.position.setFromSpherical(curSph).add(controls.target);
+        if (state.camAnim.t >= 1) state.camAnim = null;
+      }
+
+      controls.update();
+
+      const hoverY = Math.sin(elapsed * 1.15) * 0.055;
+      dioramaPivot.position.y = hoverY;
+      contactShadow.scale.setScalar(1.0 - hoverY * 0.28);
+      contactShadow.material.opacity = (0.86 - state.nightFactor * 0.52) * (1.0 - hoverY * 0.45);
+
+      if (activeAnim) {
+        if (activeAnim.train) {
+          const cycle = (elapsed * 0.095 + 0.44) % 1.32;
+          activeAnim.train.position.x = cycle <= 1.0 ? THREE.MathUtils.lerp(-6.4, 7.2, cycle) : -9.0;
+        }
+        if (activeAnim.taxi) {
+          const u = (elapsed * 0.062 + 0.19) % 1.0;
+          taxiCurve.getPointAt(u, tmpPos);
+          taxiCurve.getTangentAt(u, tmpTan);
+          activeAnim.taxi.position.copy(tmpPos);
+          activeAnim.taxi.rotation.y = Math.atan2(-tmpTan.z, tmpTan.x);
+        }
+        if (activeAnim.keiVan) {
+          const u = (elapsed * 0.056 + 0.72) % 1.0;
+          keiCurve.getPointAt(u, tmpPos);
+          keiCurve.getTangentAt(u, tmpTan);
+          activeAnim.keiVan.position.copy(tmpPos);
+          activeAnim.keiVan.rotation.y = Math.atan2(-tmpTan.z, tmpTan.x);
+        }
+
+        if (state.nightFactor > 0.30) {
+          for (const [name, cfg] of Object.entries(EMISSIVE_CONFIG)) {
+            if (cfg.lightShow === undefined) continue;
+            const list = activeAnim.materials[name];
+            if (!list) continue;
+            const wave = 0.80 + 0.30 * Math.sin(elapsed * 1.45 + cfg.lightShow * 1.6);
+            const hueShift = (0.54 + 0.16 * Math.sin(elapsed * 0.42 + cfg.lightShow * 1.2)) % 1.0;
+            lightShowCol.setHSL(hueShift, 0.90, 0.60);
+            const baseEm = THREE.MathUtils.lerp(cfg.day, cfg.night, state.nightFactor);
+            for (const mat of list) {
+              mat.emissiveIntensity = baseEm * wave;
+              if (cfg.lightShow < 3) {
+                mat.emissive.setHex(cfg.color).lerp(lightShowCol, 0.42 * state.nightFactor);
+              }
+            }
+          }
+          nightLights.cbdMain.intensity = state.nightFactor * (2.2 + 0.55 * Math.sin(elapsed * 1.3));
+          nightLights.neonSide.intensity = state.nightFactor * (1.9 + 0.45 * Math.cos(elapsed * 1.1));
+        }
+
+        const windSpeedMult = 1.0 + state.stormAmount * 1.2 + state.rainAmount * 0.4;
+        for (const c of activeAnim.clouds) {
+          c.node.position.x = c.basePos.x + Math.sin(elapsed * 0.30 * windSpeedMult + c.phase) * 0.25;
+          c.node.position.y = c.basePos.y + Math.sin(elapsed * 0.82 + c.phase) * 0.05;
+        }
+        const windAmp = 0.045 + state.rainAmount * 0.055 + state.stormAmount * 0.075;
+        for (const l of activeAnim.lanterns) {
+          l.node.rotation.z = Math.sin(elapsed * (2.4 + state.stormAmount * 1.5) + l.phase) * windAmp;
+          l.node.rotation.x = Math.cos(elapsed * 1.9 + l.phase) * (windAmp * 0.55);
+        }
+        const palmSway = 0.016 + state.rainAmount * 0.028 + state.stormAmount * 0.032;
+        for (const fr of activeAnim.palmFronds) {
+          fr.node.rotation.x = fr.baseRotX + Math.sin(elapsed * 1.8 + fr.phase) * palmSway;
+          fr.node.rotation.z = fr.baseRotZ + Math.cos(elapsed * 1.5 + fr.phase) * (palmSway * 0.7);
+        }
+
+        const openUmbrella = (state.rainAmount > 0.20 || state.snowAmount > 0.20);
+        const targetUmbScale = openUmbrella ? 1.0 : 0.001;
+        for (const p of activeAnim.pedestrians) {
+          p.t += dt * p.path.speed * 0.26 * p.dir;
+          if (p.t >= 1) { p.t = 1; p.dir = -1; }
+          if (p.t <= 0) { p.t = 0; p.dir = 1; }
+          p.node.position.lerpVectors(p.path.a, p.path.b, p.t);
+          p.node.position.y = Math.abs(Math.sin(elapsed * 6.5 + p.idx * 1.7)) * 0.022;
+          const dx = (p.path.b.x - p.path.a.x) * p.dir;
+          const dz = (p.path.b.z - p.path.a.z) * p.dir;
+          p.node.rotation.y = Math.atan2(-dz, dx);
+          if (p.umbrella) {
+            const next = THREE.MathUtils.lerp(p.umbrella.scale.x, targetUmbScale, Math.min(1, dt * 7.5));
+            p.umbrella.scale.setScalar(next);
+          }
+        }
+
+        const isGreen = (elapsed % 14.0) < 11.0;
+        if (activeAnim.trafficGreenMat) activeAnim.trafficGreenMat.emissiveIntensity = isGreen ? (1.8 + state.nightFactor * 2.2) : 0.05;
+        if (activeAnim.trafficRedMat)   activeAnim.trafficRedMat.emissiveIntensity   = isGreen ? 0.05 : (1.8 + state.nightFactor * 2.2);
+        nightLights.traffic.color.setHex(isGreen ? 0x24ff92 : 0xff2b2b);
+        streetPools[4].mesh.material.color.setHex(isGreen ? 0x28ff96 : 0xff2e2e);
+      }
+
+      if (state.rainAmount > 0.01) {
+        const posArr = rainGeo.attributes.position.array;
+        const slant = 0.11 + state.stormAmount * 0.14;
+        const speedMult = 1.0 + state.stormAmount * 0.38;
+        for (let i = 0; i < RAIN_COUNT; i++) {
+          const s = rainSeeds[i];
+          s.y -= s.speed * speedMult * dt;
+          s.x += s.speed * slant * dt;
+          if (s.y < -0.05) {
+            s.y = 4.6 + Math.random() * 1.2;
+            s.x = (Math.random() - 0.5) * 7.8;
+            s.z = (Math.random() - 0.5) * 7.8;
+          }
+          const base = i * 6;
+          posArr[base]     = s.x;
+          posArr[base + 1] = s.y;
+          posArr[base + 2] = s.z;
+          posArr[base + 3] = s.x - s.len * slant;
+          posArr[base + 4] = s.y + s.len;
+          posArr[base + 5] = s.z;
+        }
+        rainGeo.attributes.position.needsUpdate = true;
+
+        for (const r of ripplePool) {
+          r.phase = (r.phase + dt * r.speed) % 1.0;
+          r.mesh.scale.setScalar(0.30 + r.phase * 1.45);
+          r.mesh.material.opacity = (1.0 - r.phase) * state.rainAmount * 0.36;
+        }
+      } else {
+        for (const r of ripplePool) r.mesh.material.opacity = 0.0;
+      }
+
+      if (state.snowAmount > 0.01) {
+        const arr = snowGeo.attributes.position.array;
+        for (let i = 0; i < SNOW_COUNT; i++) {
+          const s = snowSeeds[i];
+          s.y -= s.speed * dt;
+          if (s.y < -0.08) {
+            s.y = 5.6 + Math.random() * 0.8;
+            s.baseX = (Math.random() - 0.5) * 8.4;
+            s.baseZ = (Math.random() - 0.5) * 8.4;
+          }
+          arr[i * 3]     = s.baseX + Math.sin(elapsed * 1.2 + s.phase) * s.swayAmp;
+          arr[i * 3 + 1] = s.y;
+          arr[i * 3 + 2] = s.baseZ + Math.cos(elapsed * 0.95 + s.phase) * s.swayAmp;
+        }
+        snowGeo.attributes.position.needsUpdate = true;
+      }
+
+      composer.render();
+    }
+
+    let lastResizeW = window.innerWidth;
+    let lastPortrait = window.innerWidth < window.innerHeight;
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      bloomPass.setSize(w, h);
+      const isPortrait = w < h;
+      // Only re-frame camera on meaningful viewport width or orientation change (ignore mobile address bar jitter!)
+      if (state.firstLoadDone && (isPortrait !== lastPortrait || Math.abs(w - lastResizeW) > 60)) {
+        resetCamera(true);
+        lastResizeW = w;
+        lastPortrait = isPortrait;
+      }
+    });
+
+    // Startup: ?city= -> saved lastCity -> shenzhen (+ silent auto-locate ONLY when user has not picked a city yet)
+    const params = new URLSearchParams(window.location.search);
+    const paramCity = params.get('city');
+    let savedCity = null;
+    try { savedCity = localStorage.getItem('city_weather_last_slug'); } catch (_) {}
+    const initialSlug = CITIES[paramCity] ? paramCity : (CITIES[savedCity] ? savedCity : 'shenzhen');
+
+    selectCity(initialSlug, { persist: false });
+    if (!paramCity && !savedCity && navigator.permissions && navigator.geolocation) {
+      navigator.permissions.query({ name: 'geolocation' }).then(res => {
+        if (res.state === 'granted') locateNearestCity({ silentError: true });
+      }).catch(() => {});
+    }
+    animate();
+  </script>
+</body>
+</html>
