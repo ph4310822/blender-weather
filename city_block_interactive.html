@@ -618,15 +618,6 @@
       .play-circle { width: 25px; height: 25px; }
     }
   </style>
-
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-      }
-    }
-  </script>
 </head>
 <body>
   <div id="stage" aria-label="3D 实景天气微缩城市"></div>
@@ -729,14 +720,16 @@
   </div>
 
   <script type="module">
-    import * as THREE from 'three';
-    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+    import {
+      THREE,
+      OrbitControls,
+      GLTFLoader,
+      RoomEnvironment,
+      EffectComposer,
+      RenderPass,
+      UnrealBloomPass,
+      OutputPass,
+    } from './vendor/three-bundle.js';
 
     // -----------------------------------------------------------------------
     // 1. 22 Chinese Cities Registry (Real Coordinates, Shelter Lights & Safe PedPaths)
@@ -1973,7 +1966,24 @@
         }
         try {
           const gltf = await new Promise((resolve, reject) => {
-            gltfLoader.load(city.glb, resolve, undefined, reject);
+            gltfLoader.load(
+              city.glb,
+              resolve,
+              (xhr) => {
+                if (!state.firstLoadDone && myToken === loadingToken && xhr && xhr.loaded > 0) {
+                  if (xhr.lengthComputable && xhr.total > 0) {
+                    const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+                    const mbLoaded = (xhr.loaded / 1048576).toFixed(1);
+                    const mbTotal = (xhr.total / 1048576).toFixed(1);
+                    loaderSub.textContent = `正在加载城市实景 ${pct}% (${mbLoaded} / ${mbTotal} MB)…`;
+                  } else {
+                    const mbLoaded = (xhr.loaded / 1048576).toFixed(1);
+                    loaderSub.textContent = `正在加载城市实景 (${mbLoaded} MB)…`;
+                  }
+                }
+              },
+              reject
+            );
           });
           if (myToken !== loadingToken) {
             disposeSceneObject(gltf.scene);
