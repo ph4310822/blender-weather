@@ -386,6 +386,33 @@
     }
     .sheet-locate-row:hover { background: rgba(128, 136, 160, 0.20); }
 
+    .sheet-tabs {
+      display: flex;
+      gap: 6px;
+    }
+    .sheet-tab {
+      flex: 1;
+      appearance: none;
+      border: 1px solid rgba(128, 136, 160, 0.18);
+      background: rgba(128, 136, 160, 0.08);
+      color: var(--ink-soft);
+      border-radius: 11px;
+      padding: 6px 8px;
+      font: 600 12px/1.2 inherit;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .sheet-tab:hover { background: var(--surface-hover); color: var(--ink); }
+    .sheet-tab.active {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: transparent;
+    }
+    body.night-ui .sheet-tab.active {
+      background: #ffffff;
+      color: #0f172a;
+    }
+
     .city-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -615,10 +642,15 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <!-- 22-City Minimal Picker Sheet -->
+  <!-- 72-City Minimal Picker Sheet -->
   <div class="city-sheet" id="city-sheet" role="dialog" aria-label="切换城市">
     <div class="sheet-search-row">
-      <input type="search" id="city-search" class="sheet-search" placeholder="搜索城市（如 北京、香港、西安）…" autocomplete="off">
+      <input type="search" id="city-search" class="sheet-search" placeholder="搜索 72 座城市（如 深圳、东京、纽约、哈尔滨）…" autocomplete="off">
+    </div>
+    <div class="sheet-tabs" id="sheet-tabs" role="tablist" aria-label="城市地区筛选">
+      <button type="button" class="sheet-tab active" data-region="all" role="tab" aria-selected="true">全部 72</button>
+      <button type="button" class="sheet-tab" data-region="cn" role="tab" aria-selected="false">中国 52</button>
+      <button type="button" class="sheet-tab" data-region="intl" role="tab" aria-selected="false">国际 20</button>
     </div>
     <button type="button" class="sheet-locate-row" id="sheet-locate-btn">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -725,9 +757,10 @@
     ];
 
     const CITY_SPECS = [
-      { slug: 'shanghai',  nameCn: '上海', nameEn: 'Shanghai',  lat: 31.2304, lon: 121.4737, shelter: 'left',  tall: true,  accent: 0xff3b9c, side: 0x33d6ff, baseTemp: 15 },
-      { slug: 'beijing',   nameCn: '北京', nameEn: 'Beijing',   lat: 39.9042, lon: 116.4074, shelter: 'right', tall: false, accent: 0xffc845, side: 0xff6b35, baseTemp: 6 },
-      { slug: 'shenzhen',  nameCn: '深圳', nameEn: 'Shenzhen',  lat: 22.5431, lon: 114.0579, shelter: 'right', tall: false, accent: 0x2cd2ff, side: 0xff4da6, baseTemp: 22,
+      // --- China Mainland Top 50 Urban Population + HK & Macau (52 Cities) ---
+      { slug: 'shanghai',     nameCn: '上海',     nameEn: 'Shanghai',     lat: 31.2304, lon: 121.4737, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xff3b9c, side: 0x33d6ff, baseTemp: 15 },
+      { slug: 'beijing',      nameCn: '北京',     nameEn: 'Beijing',      lat: 39.9042, lon: 116.4074, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: false, accent: 0xffc845, side: 0xff6b35, baseTemp: 6 },
+      { slug: 'shenzhen',     nameCn: '深圳',     nameEn: 'Shenzhen',     lat: 22.5431, lon: 114.0579, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: false, accent: 0x2cd2ff, side: 0xff4da6, baseTemp: 22,
         pedPaths: [
           { a: [-3.55, 0, 3.60], b: [-2.45, 0, 3.60], speed: 0.24 },
           { a: [-1.35, 0, 3.24], b: [ 0.65, 0, 3.24], speed: 0.27 },
@@ -736,25 +769,77 @@
           { a: [ 3.06, 0,-0.22], b: [ 3.06, 0,-2.15], speed: 0.23 },
         ]
       },
-      { slug: 'guangzhou', nameCn: '广州', nameEn: 'Guangzhou', lat: 23.1291, lon: 113.2644, shelter: 'right', tall: true,  accent: 0xff45a8, side: 0x36e6b8, baseTemp: 21 },
-      { slug: 'hongkong',  nameCn: '香港', nameEn: 'Hong Kong', lat: 22.3193, lon: 114.1694, shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xff3d9e, baseTemp: 21 },
-      { slug: 'macau',     nameCn: '澳门', nameEn: 'Macau',     lat: 22.1987, lon: 113.5439, shelter: 'left',  tall: true,  accent: 0xffc845, side: 0xff4d9e, baseTemp: 21 },
-      { slug: 'chongqing', nameCn: '重庆', nameEn: 'Chongqing', lat: 29.5630, lon: 106.5516, shelter: 'right', tall: true,  accent: 0xffaa22, side: 0x22d4ff, baseTemp: 14 },
-      { slug: 'suzhou',    nameCn: '苏州', nameEn: 'Suzhou',    lat: 31.2990, lon: 120.5853, shelter: 'left',  tall: true,  accent: 0x33d6ff, side: 0xffd154, baseTemp: 14 },
-      { slug: 'chengdu',   nameCn: '成都', nameEn: 'Chengdu',   lat: 30.5728, lon: 104.0668, shelter: 'right', tall: true,  accent: 0x28d6ff, side: 0xff4da6, baseTemp: 13 },
-      { slug: 'hangzhou',  nameCn: '杭州', nameEn: 'Hangzhou',  lat: 30.2741, lon: 120.1551, shelter: 'left',  tall: true,  accent: 0xff3d9e, side: 0x22d6ff, baseTemp: 15 },
-      { slug: 'wuhan',     nameCn: '武汉', nameEn: 'Wuhan',     lat: 30.5928, lon: 114.3055, shelter: 'right', tall: true,  accent: 0xf0b524, side: 0xe84a7f, baseTemp: 13 },
-      { slug: 'nanjing',   nameCn: '南京', nameEn: 'Nanjing',   lat: 32.0603, lon: 118.7969, shelter: 'left',  tall: true,  accent: 0xff3d9e, side: 0xf5c638, baseTemp: 13 },
-      { slug: 'tianjin',   nameCn: '天津', nameEn: 'Tianjin',   lat: 39.0842, lon: 117.2009, shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xf5c23b, baseTemp: 7 },
-      { slug: 'ningbo',    nameCn: '宁波', nameEn: 'Ningbo',    lat: 29.8683, lon: 121.5440, shelter: 'left',  tall: true,  accent: 0x33d6ff, side: 0xf0c240, baseTemp: 15 },
-      { slug: 'qingdao',   nameCn: '青岛', nameEn: 'Qingdao',   lat: 36.0671, lon: 120.3826, shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xe89e22, baseTemp: 10 },
-      { slug: 'wuxi',      nameCn: '无锡', nameEn: 'Wuxi',      lat: 31.4912, lon: 120.3119, shelter: 'left',  tall: true,  accent: 0x33d6ff, side: 0xf58ab0, baseTemp: 14 },
-      { slug: 'changsha',  nameCn: '长沙', nameEn: 'Changsha',  lat: 28.2282, lon: 112.9388, shelter: 'right', tall: true,  accent: 0xff3d9e, side: 0x33d6ff, baseTemp: 15 },
-      { slug: 'zhengzhou', nameCn: '郑州', nameEn: 'Zhengzhou', lat: 34.7466, lon: 113.6254, shelter: 'left',  tall: true,  accent: 0xffc845, side: 0x168c5e, baseTemp: 9 },
-      { slug: 'fuzhou',    nameCn: '福州', nameEn: 'Fuzhou',    lat: 26.0745, lon: 119.2965, shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xffc845, baseTemp: 18 },
-      { slug: 'jinan',     nameCn: '济南', nameEn: 'Jinan',     lat: 36.6512, lon: 117.1201, shelter: 'left',  tall: true,  accent: 0xffb838, side: 0x2cc9ff, baseTemp: 8 },
-      { slug: 'hefei',     nameCn: '合肥', nameEn: 'Hefei',     lat: 31.8206, lon: 117.2272, shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xff4da6, baseTemp: 12 },
-      { slug: 'xian',      nameCn: '西安', nameEn: 'Xi’an',     lat: 34.3416, lon: 108.9398, shelter: 'left',  tall: true,  accent: 0xffc438, side: 0xff4d2e, baseTemp: 9 },
+      { slug: 'guangzhou',    nameCn: '广州',     nameEn: 'Guangzhou',    lat: 23.1291, lon: 113.2644, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0xff45a8, side: 0x36e6b8, baseTemp: 21 },
+      { slug: 'hongkong',     nameCn: '香港',     nameEn: 'Hong Kong',    lat: 22.3193, lon: 114.1694, tz: 'Asia/Hong_Kong', region: 'cn', shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xff3d9e, baseTemp: 21 },
+      { slug: 'macau',        nameCn: '澳门',     nameEn: 'Macau',        lat: 22.1987, lon: 113.5439, tz: 'Asia/Macau',    region: 'cn', shelter: 'left',  tall: true,  accent: 0xffc845, side: 0xff4d9e, baseTemp: 21 },
+      { slug: 'chongqing',    nameCn: '重庆',     nameEn: 'Chongqing',    lat: 29.5630, lon: 106.5516, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0xffaa22, side: 0x22d4ff, baseTemp: 14 },
+      { slug: 'chengdu',      nameCn: '成都',     nameEn: 'Chengdu',      lat: 30.5728, lon: 104.0668, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x28d6ff, side: 0xff4da6, baseTemp: 13 },
+      { slug: 'tianjin',      nameCn: '天津',     nameEn: 'Tianjin',      lat: 39.0842, lon: 117.2009, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xf5c23b, baseTemp: 7 },
+      { slug: 'wuhan',        nameCn: '武汉',     nameEn: 'Wuhan',        lat: 30.5928, lon: 114.3055, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0xf0b524, side: 0xe84a7f, baseTemp: 13 },
+      { slug: 'dongguan',     nameCn: '东莞',     nameEn: 'Dongguan',     lat: 23.0207, lon: 113.7518, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0xd92b3a, side: 0x1a7a9e, baseTemp: 21 },
+      { slug: 'hangzhou',     nameCn: '杭州',     nameEn: 'Hangzhou',     lat: 30.2741, lon: 120.1551, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xff3d9e, side: 0x22d6ff, baseTemp: 15 },
+      { slug: 'xian',         nameCn: '西安',     nameEn: 'Xi’an',        lat: 34.3416, lon: 108.9398, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xffc438, side: 0xff4d2e, baseTemp: 9 },
+      { slug: 'suzhou',       nameCn: '苏州',     nameEn: 'Suzhou',       lat: 31.2990, lon: 120.5853, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x33d6ff, side: 0xffd154, baseTemp: 14 },
+      { slug: 'nanjing',      nameCn: '南京',     nameEn: 'Nanjing',      lat: 32.0603, lon: 118.7969, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xff3d9e, side: 0xf5c638, baseTemp: 13 },
+      { slug: 'zhengzhou',    nameCn: '郑州',     nameEn: 'Zhengzhou',    lat: 34.7466, lon: 113.6254, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xffc845, side: 0x168c5e, baseTemp: 9 },
+      { slug: 'qingdao',      nameCn: '青岛',     nameEn: 'Qingdao',      lat: 36.0671, lon: 120.3826, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xe89e22, baseTemp: 10 },
+      { slug: 'jinan',        nameCn: '济南',     nameEn: 'Jinan',        lat: 36.6512, lon: 117.1201, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xffb838, side: 0x2cc9ff, baseTemp: 8 },
+      { slug: 'hefei',        nameCn: '合肥',     nameEn: 'Hefei',        lat: 31.8206, lon: 117.2272, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xff4da6, baseTemp: 12 },
+      { slug: 'shenyang',     nameCn: '沈阳',     nameEn: 'Shenyang',     lat: 41.8057, lon: 123.4315, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0xc92832, side: 0xd99e26, baseTemp: 0 },
+      { slug: 'changchun',    nameCn: '长春',     nameEn: 'Changchun',    lat: 43.8171, lon: 125.3235, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x1d6642, side: 0xe0a41c, baseTemp: -4 },
+      { slug: 'changsha',     nameCn: '长沙',     nameEn: 'Changsha',     lat: 28.2282, lon: 112.9388, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0xff3d9e, side: 0x33d6ff, baseTemp: 15 },
+      { slug: 'harbin',       nameCn: '哈尔滨',   nameEn: 'Harbin',       lat: 45.8038, lon: 126.5350, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x24a4e8, side: 0xc8262e, baseTemp: -9 },
+      { slug: 'foshan',       nameCn: '佛山',     nameEn: 'Foshan',       lat: 23.0215, lon: 113.1214, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x14855e, side: 0xd99226, baseTemp: 20 },
+      { slug: 'kunming',      nameCn: '昆明',     nameEn: 'Kunming',      lat: 25.0389, lon: 102.7183, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x15a89a, side: 0x9c7cf2, baseTemp: 15 },
+      { slug: 'dalian',       nameCn: '大连',     nameEn: 'Dalian',       lat: 38.9140, lon: 121.6147, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x147cc4, side: 0xc24632, baseTemp: 4 },
+      { slug: 'ningbo',       nameCn: '宁波',     nameEn: 'Ningbo',       lat: 29.8683, lon: 121.5440, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x33d6ff, side: 0xf0c240, baseTemp: 15 },
+      { slug: 'fuzhou',       nameCn: '福州',     nameEn: 'Fuzhou',       lat: 26.0745, lon: 119.2965, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x33d6ff, side: 0xffc845, baseTemp: 18 },
+      { slug: 'wuxi',         nameCn: '无锡',     nameEn: 'Wuxi',         lat: 31.4912, lon: 120.3119, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x33d6ff, side: 0xf58ab0, baseTemp: 14 },
+      { slug: 'shijiazhuang', nameCn: '石家庄',   nameEn: 'Shijiazhuang', lat: 38.0428, lon: 114.5149, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xc9222a, side: 0x8f3127, baseTemp: 5 },
+      { slug: 'nanning',      nameCn: '南宁',     nameEn: 'Nanning',      lat: 22.8170, lon: 108.3665, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x14965a, side: 0xe62952, baseTemp: 20 },
+      { slug: 'xiamen',       nameCn: '厦门',     nameEn: 'Xiamen',       lat: 24.4798, lon: 118.0894, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xe85432, side: 0x26a8b8, baseTemp: 19 },
+      { slug: 'taiyuan',      nameCn: '太原',     nameEn: 'Taiyuan',      lat: 37.8706, lon: 112.5489, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0xc95b38, side: 0x1e96b8, baseTemp: 3 },
+      { slug: 'nanchang',     nameCn: '南昌',     nameEn: 'Nanchang',     lat: 28.6820, lon: 115.8579, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xc92a2a, side: 0x1e8c68, baseTemp: 13 },
+      { slug: 'guiyang',      nameCn: '贵阳',     nameEn: 'Guiyang',      lat: 26.6470, lon: 106.6302, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x169c64, side: 0x0d5c3e, baseTemp: 11 },
+      { slug: 'wenzhou',      nameCn: '温州',     nameEn: 'Wenzhou',      lat: 28.0006, lon: 120.6721, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x166ec4, side: 0x0f4e8c, baseTemp: 15 },
+      { slug: 'changzhou',    nameCn: '常州',     nameEn: 'Changzhou',    lat: 31.8112, lon: 119.9741, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0xce1e2c, side: 0x8c1622, baseTemp: 12 },
+      { slug: 'xuzhou',       nameCn: '徐州',     nameEn: 'Xuzhou',       lat: 34.2058, lon: 117.2841, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xc8282b, side: 0xe8a828, baseTemp: 8 },
+      { slug: 'quanzhou',     nameCn: '泉州',     nameEn: 'Quanzhou',     lat: 24.8741, lon: 118.6757, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0xc83226, side: 0x2ea8e0, baseTemp: 18 },
+      { slug: 'lanzhou',      nameCn: '兰州',     nameEn: 'Lanzhou',      lat: 36.0611, lon: 103.8343, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x248cd8, side: 0xd99028, baseTemp: 3 },
+      { slug: 'urumqi',       nameCn: '乌鲁木齐', nameEn: 'Urumqi',       lat: 43.8256, lon: 87.6168,  tz: 'Asia/Urumqi',   region: 'cn', shelter: 'right', tall: true,  accent: 0x149e9c, side: 0xc47a3e, baseTemp: -5 },
+      { slug: 'nantong',      nameCn: '南通',     nameEn: 'Nantong',      lat: 31.9802, lon: 120.8943, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xc42832, side: 0x3c6e8c, baseTemp: 12 },
+      { slug: 'yantai',       nameCn: '烟台',     nameEn: 'Yantai',       lat: 37.4638, lon: 121.4479, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x1878b8, side: 0xc2553a, baseTemp: 6 },
+      { slug: 'tangshan',     nameCn: '唐山',     nameEn: 'Tangshan',     lat: 39.6309, lon: 118.1802, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xd97724, side: 0xb84a32, baseTemp: 4 },
+      { slug: 'linyi',        nameCn: '临沂',     nameEn: 'Linyi',        lat: 35.1047, lon: 118.3564, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x1f8a6e, side: 0xc8963e, baseTemp: 8 },
+      { slug: 'luoyang',      nameCn: '洛阳',     nameEn: 'Luoyang',      lat: 34.6197, lon: 112.4540, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0xd62872, side: 0xb52624, baseTemp: 7 },
+      { slug: 'zhuhai',       nameCn: '珠海',     nameEn: 'Zhuhai',       lat: 22.2710, lon: 113.5767, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x0ea5e9, side: 0xe8287c, baseTemp: 21 },
+      { slug: 'huizhou',      nameCn: '惠州',     nameEn: 'Huizhou',      lat: 23.1118, lon: 114.4162, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x0d9468, side: 0xc86646, baseTemp: 20 },
+      { slug: 'zhongshan',    nameCn: '中山',     nameEn: 'Zhongshan',    lat: 22.5176, lon: 113.3926, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0xe8638c, side: 0xf5be24, baseTemp: 20 },
+      { slug: 'shaoxing',     nameCn: '绍兴',     nameEn: 'Shaoxing',     lat: 30.0303, lon: 120.5802, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x9e242c, side: 0x4c7a74, baseTemp: 13 },
+      { slug: 'hohhot',       nameCn: '呼和浩特', nameEn: 'Hohhot',       lat: 40.8415, lon: 111.7519, tz: 'Asia/Shanghai', region: 'cn', shelter: 'right', tall: true,  accent: 0x1e78c8, side: 0xd9a426, baseTemp: -3 },
+      { slug: 'haikou',       nameCn: '海口',     nameEn: 'Haikou',       lat: 20.0440, lon: 110.1999, tz: 'Asia/Shanghai', region: 'cn', shelter: 'left',  tall: true,  accent: 0x149cb8, side: 0xd68c32, baseTemp: 24 },
+
+      // --- Global Top 20 Iconic International Cities (20 Cities) ---
+      { slug: 'tokyo',        nameCn: '东京',     nameEn: 'Tokyo',        lat: 35.6762, lon: 139.6503, tz: 'Asia/Tokyo',          region: 'intl', shelter: 'right', tall: true, accent: 0xef4520, side: 0xf7a8c2, baseTemp: 11 },
+      { slug: 'seoul',        nameCn: '首尔',     nameEn: 'Seoul',        lat: 37.5665, lon: 126.9780, tz: 'Asia/Seoul',          region: 'intl', shelter: 'left',  tall: true, accent: 0x00a84d, side: 0xf06418, baseTemp: 4 },
+      { slug: 'singapore',    nameCn: '新加坡',   nameEn: 'Singapore',    lat: 1.3521,  lon: 103.8198, tz: 'Asia/Singapore',      region: 'intl', shelter: 'right', tall: true, accent: 0x00964d, side: 0xe02488, baseTemp: 29 },
+      { slug: 'newyork',      nameCn: '纽约',     nameEn: 'New York',     lat: 40.7128, lon: -74.0060, tz: 'America/New_York',    region: 'intl', shelter: 'left',  tall: true, accent: 0xffc845, side: 0x33d6ff, baseTemp: 6 },
+      { slug: 'losangeles',   nameCn: '洛杉矶',   nameEn: 'Los Angeles',  lat: 34.0522, lon: -118.2437,tz: 'America/Los_Angeles', region: 'intl', shelter: 'right', tall: true, accent: 0x33d6ff, side: 0xff5992, baseTemp: 18 },
+      { slug: 'sanfrancisco', nameCn: '旧金山',   nameEn: 'San Francisco',lat: 37.7749, lon: -122.4194,tz: 'America/Los_Angeles', region: 'intl', shelter: 'left',  tall: true, accent: 0xff5b36, side: 0x33d6ff, baseTemp: 14 },
+      { slug: 'london',       nameCn: '伦敦',     nameEn: 'London',       lat: 51.5074, lon: -0.1278,  tz: 'Europe/London',       region: 'intl', shelter: 'right', tall: true, accent: 0xd41c24, side: 0x33d6ff, baseTemp: 8 },
+      { slug: 'paris',        nameCn: '巴黎',     nameEn: 'Paris',        lat: 48.8566, lon: 2.3522,   tz: 'Europe/Paris',        region: 'intl', shelter: 'left',  tall: true, accent: 0xffd154, side: 0x00a88f, baseTemp: 8 },
+      { slug: 'sydney',       nameCn: '悉尼',     nameEn: 'Sydney',       lat: -33.8688,lon: 151.2093, tz: 'Australia/Sydney',    region: 'intl', shelter: 'right', tall: true, accent: 0xffc438, side: 0x2ec4e6, baseTemp: 23 },
+      { slug: 'dubai',        nameCn: '迪拜',     nameEn: 'Dubai',        lat: 25.2048, lon: 55.2708,  tz: 'Asia/Dubai',          region: 'intl', shelter: 'left',  tall: true, accent: 0x33d6ff, side: 0xffc845, baseTemp: 25 },
+      { slug: 'rome',         nameCn: '罗马',     nameEn: 'Rome',         lat: 41.9028, lon: 12.4964,  tz: 'Europe/Rome',         region: 'intl', shelter: 'right', tall: true, accent: 0xe8a838, side: 0xd9483b, baseTemp: 12 },
+      { slug: 'barcelona',    nameCn: '巴塞罗那', nameEn: 'Barcelona',    lat: 41.3874, lon: 2.1686,   tz: 'Europe/Madrid',       region: 'intl', shelter: 'left',  tall: true, accent: 0xff4da6, side: 0x2cd2ff, baseTemp: 14 },
+      { slug: 'amsterdam',    nameCn: '阿姆斯特丹',nameEn: 'Amsterdam',   lat: 52.3676, lon: 4.9041,   tz: 'Europe/Amsterdam',    region: 'intl', shelter: 'right', tall: true, accent: 0xff7b24, side: 0x2688e8, baseTemp: 7 },
+      { slug: 'berlin',       nameCn: '柏林',     nameEn: 'Berlin',       lat: 52.5200, lon: 13.4050,  tz: 'Europe/Berlin',       region: 'intl', shelter: 'left',  tall: true, accent: 0xf5c824, side: 0x33d6ff, baseTemp: 4 },
+      { slug: 'zurich',       nameCn: '苏黎世',   nameEn: 'Zurich',       lat: 47.3769, lon: 8.5417,   tz: 'Europe/Zurich',       region: 'intl', shelter: 'right', tall: true, accent: 0x2692e8, side: 0x2ec49c, baseTemp: 3 },
+      { slug: 'bangkok',      nameCn: '曼谷',     nameEn: 'Bangkok',      lat: 13.7563, lon: 100.5018, tz: 'Asia/Bangkok',        region: 'intl', shelter: 'right', tall: true, accent: 0xff4da6, side: 0xffc845, baseTemp: 30 },
+      { slug: 'toronto',      nameCn: '多伦多',   nameEn: 'Toronto',      lat: 43.6532, lon: -79.3832, tz: 'America/Toronto',     region: 'intl', shelter: 'left',  tall: true, accent: 0xe62e3d, side: 0x33d6ff, baseTemp: 0 },
+      { slug: 'chicago',      nameCn: '芝加哥',   nameEn: 'Chicago',      lat: 41.8781, lon: -87.6298, tz: 'America/Chicago',     region: 'intl', shelter: 'right', tall: true, accent: 0x33d6ff, side: 0xff5b36, baseTemp: 1 },
+      { slug: 'istanbul',     nameCn: '伊斯坦布尔',nameEn: 'Istanbul',    lat: 41.0082, lon: 28.9784,  tz: 'Europe/Istanbul',     region: 'intl', shelter: 'left',  tall: true, accent: 0xe0323a, side: 0xffc845, baseTemp: 11 },
+      { slug: 'rio',          nameCn: '里约热内卢',nameEn: 'Rio de Janeiro',lat: -22.9068,lon: -43.1729,tz: 'America/Sao_Paulo',  region: 'intl', shelter: 'right', tall: true, accent: 0xffc845, side: 0x26c485, baseTemp: 28 },
     ];
 
     const CITIES = Object.fromEntries(CITY_SPECS.map(s => [s.slug, {
@@ -780,19 +865,39 @@
       return { mode: cloudCover > 70 ? 'cloudy' : 'clear', label: '晴朗' };
     }
 
-    // Hoisted Intl formatter (zero per-frame allocations!)
-    const BEIJING_FMT = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Shanghai',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
+    // Cached per-timezone Intl formatters (zero per-frame allocations, supports all 72 global cities!)
+    const TZ_FMT_CACHE = new Map();
+    function getTzFormatter(tz = 'Asia/Shanghai') {
+      let fmt = TZ_FMT_CACHE.get(tz);
+      if (!fmt) {
+        try {
+          fmt = new Intl.DateTimeFormat('en-GB', {
+            timeZone: tz,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          });
+        } catch (_) {
+          fmt = TZ_FMT_CACHE.get('Asia/Shanghai') || new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Asia/Shanghai',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          });
+        }
+        TZ_FMT_CACHE.set(tz, fmt);
+      }
+      return fmt;
+    }
 
-    function getBeijingClock() {
-      const parts = BEIJING_FMT.formatToParts(new Date());
+    function getCityClock(tz = 'Asia/Shanghai') {
+      const parts = getTzFormatter(tz).formatToParts(new Date());
       const str = (k) => parts.find(p => p.type === k)?.value || '00';
       const y = str('year'), mo = str('month'), d = str('day');
       const h = parseInt(str('hour'), 10) % 24;
@@ -1354,7 +1459,7 @@
     // 7. Real-Time + Midnight-Safe 24-Hour Hourly Forecast Engine (Open-Meteo)
     // -----------------------------------------------------------------------
     function buildFallbackForecast(city) {
-      const clk = getBeijingClock();
+      const clk = getCityClock(city.tz);
       const isEarlyMorning = clk.h < 6;
       const hours = [];
       for (let i = 0; i <= 24; i++) {
@@ -1411,7 +1516,8 @@
         return cached;
       }
       // Request past_days=1 & forecast_days=2 so 00:00–05:59 aligns accurately to current cycle!
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,cloud_cover,wind_speed_10m&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,weather_code,cloud_cover,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&past_days=1&forecast_days=2&timezone=Asia%2FShanghai`;
+      const tzParam = encodeURIComponent(city.tz || 'Asia/Shanghai');
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,cloud_cover,wind_speed_10m&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,weather_code,cloud_cover,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&past_days=1&forecast_days=2&timezone=${tzParam}`;
       try {
         const ctrl = new AbortController();
         const tid = setTimeout(() => ctrl.abort(), 5500);
@@ -1423,7 +1529,7 @@
         const hRaw = data.hourly || {};
         const dRaw = data.daily || {};
         const times = hRaw.time || [];
-        const clk = getBeijingClock();
+        const clk = getCityClock(city.tz);
 
         // Exact current hour index inside the 72-hour array (Yesterday 00:00 .. Tomorrow 23:00)
         let currentIdx = times.indexOf(clk.isoHour);
@@ -1498,24 +1604,28 @@
       }
     }
 
-    // Batch-fetch live temperatures for all 22 cities in 1 lightweight call (iOS Weather city-list feel!)
+    // Batch-fetch live temperatures for all 72 cities in 2 lightweight chunks
     async function batchFetchAllCityTemps() {
-      try {
-        const lats = CITY_SPECS.map(c => c.lat).join(',');
-        const lons = CITY_SPECS.map(c => c.lon).join(',');
-        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m&timezone=Asia%2FShanghai`);
-        if (!res.ok) return;
-        const arr = await res.json();
-        if (Array.isArray(arr)) {
-          arr.forEach((item, i) => {
-            const temp = item?.current?.temperature_2m;
-            if (typeof temp === 'number' && CITY_SPECS[i]) {
-              quickTemps[CITY_SPECS[i].slug] = Math.round(temp);
-            }
-          });
-          renderCityGrid(citySearchEl.value);
-        }
-      } catch (_) {}
+      const CHUNK = 36;
+      for (let start = 0; start < CITY_SPECS.length; start += CHUNK) {
+        const slice = CITY_SPECS.slice(start, start + CHUNK);
+        try {
+          const lats = slice.map(c => c.lat).join(',');
+          const lons = slice.map(c => c.lon).join(',');
+          const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m&timezone=auto`);
+          if (!res.ok) continue;
+          const arr = await res.json();
+          if (Array.isArray(arr)) {
+            arr.forEach((item, i) => {
+              const temp = item?.current?.temperature_2m;
+              if (typeof temp === 'number' && slice[i]) {
+                quickTemps[slice[i].slug] = Math.round(temp);
+              }
+            });
+          }
+        } catch (_) {}
+      }
+      renderCityGrid(citySearchEl.value);
     }
 
     // -----------------------------------------------------------------------
@@ -1523,9 +1633,10 @@
     // -----------------------------------------------------------------------
     const state = {
       citySlug: 'shenzhen',
+      regionFilter: 'all',
       isLiveNow: true,
-      timeVal: getBeijingClock().timeVal,
-      nowTimeVal: getBeijingClock().timeVal,
+      timeVal: getCityClock('Asia/Shanghai').timeVal,
+      nowTimeVal: getCityClock('Asia/Shanghai').timeVal,
       playingDay: false,
       playProgress: 0,
       playStartVal: 0,
@@ -1785,17 +1896,18 @@
 
       // Update Pure Product Typography (never show stale previous-city temp!)
       cityNameEl.textContent = city.nameCn;
+      const nowPrefix = city.region === 'intl' ? '当地' : '现在';
       if (!sample) {
         tempHeroEl.textContent = '--°';
         tempSubEl.textContent = '';
         forecastSummaryEl.textContent = '正在更新实时天气…';
-        timeReadoutEl.textContent = state.isLiveNow ? `现在 ${formatTime24(t, true)}` : formatTime24(t, false);
+        timeReadoutEl.textContent = state.isLiveNow ? `${nowPrefix} ${formatTime24(t, true)}` : formatTime24(t, false);
         document.title = `${city.nameCn} · 实景天气`;
       } else {
         tempHeroEl.textContent = `${sample.temp}°`;
         if (state.isLiveNow) {
           tempSubEl.textContent = `${sample.label} · 体感 ${sample.apparent}°`;
-          timeReadoutEl.textContent = `现在 ${formatTime24(t, true)}`;
+          timeReadoutEl.textContent = `${nowPrefix} ${formatTime24(t, true)}`;
         } else {
           const precipNote = sample.precipProb >= 20 ? ` · 降水 ${sample.precipProb}%` : ` · 体感 ${sample.apparent}°`;
           tempSubEl.textContent = `${sample.label}${precipNote}`;
@@ -1914,7 +2026,7 @@
       state.isLiveNow = true;
       state.playingDay = false;
       updatePlayBtn();
-      const clk = getBeijingClock();
+      const clk = getCityClock(city.tz);
       state.nowTimeVal = clk.timeVal;
       state.timeVal = clk.timeVal;
       updateAtmosphere(state.timeVal);
@@ -1930,7 +2042,7 @@
       state.forecast = fc;
       if (!fc.isLive) showToast('实时气象暂不可用，已展示参考天气');
       if (state.isLiveNow) {
-        const c2 = getBeijingClock();
+        const c2 = getCityClock(city.tz);
         state.nowTimeVal = c2.timeVal;
         state.timeVal = c2.timeVal;
       }
@@ -1991,15 +2103,17 @@
     // -----------------------------------------------------------------------
     const citySheetEl = document.getElementById('city-sheet');
     const citySearchEl = document.getElementById('city-search');
+    const sheetTabsEl = document.getElementById('sheet-tabs');
     const cityGridEl = document.getElementById('city-grid');
 
     function renderCityGrid(filter = '') {
       const norm = (s) => s.toLowerCase().replace(/[’'‘`]/g, '');
       const raw = filter.trim();
       const q = norm(raw);
-      const list = CITY_SPECS.filter(c =>
-        !q || c.nameCn.includes(raw) || norm(c.nameEn).includes(q) || c.slug.includes(q)
-      );
+      const list = CITY_SPECS.filter(c => {
+        if (!q && state.regionFilter !== 'all' && c.region !== state.regionFilter) return false;
+        return !q || c.nameCn.includes(raw) || norm(c.nameEn).includes(q) || c.slug.includes(q);
+      });
       cityGridEl.innerHTML = '';
       if (list.length === 0) {
         cityGridEl.innerHTML = '<div class="city-empty">未找到匹配城市</div>';
@@ -2042,6 +2156,17 @@
       setSheetOpen(!citySheetEl.classList.contains('open'));
     });
     citySearchEl.addEventListener('input', () => renderCityGrid(citySearchEl.value));
+    sheetTabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.sheet-tab');
+      if (!btn) return;
+      state.regionFilter = btn.dataset.region || 'all';
+      sheetTabsEl.querySelectorAll('.sheet-tab').forEach(t => {
+        const active = t === btn;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      renderCityGrid(citySearchEl.value);
+    });
     citySearchEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         const firstBtn = cityGridEl.querySelector('.city-item');
@@ -2119,7 +2244,7 @@
       state.isLiveNow = true;
       state.playingDay = false;
       updatePlayBtn();
-      const clk = getBeijingClock();
+      const clk = getCityClock(CITIES[state.citySlug].tz);
       state.nowTimeVal = clk.timeVal;
       state.timeVal = clk.timeVal;
       updateAtmosphere(state.timeVal);
@@ -2127,7 +2252,7 @@
 
     async function refreshLiveWeatherIfStale() {
       if (!activeAnim) return;
-      const clk = getBeijingClock();
+      const clk = getCityClock(CITIES[state.citySlug].tz);
       state.nowTimeVal = clk.timeVal;
       if (state.isLiveNow && !state.playingDay) {
         state.timeVal = clk.timeVal;
@@ -2188,7 +2313,7 @@
           // Completed one full 24h preview cleanly -> pause and return to starting state
           state.playingDay = false;
           state.isLiveNow = state.playStartedLive;
-          state.timeVal = state.playStartedLive ? getBeijingClock().timeVal : state.playStartVal;
+          state.timeVal = state.playStartedLive ? getCityClock(CITIES[state.citySlug].tz).timeVal : state.playStartVal;
           updatePlayBtn();
         } else {
           state.timeVal = (state.playStartVal + state.playProgress) % 1.0;
