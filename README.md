@@ -1,5 +1,11 @@
 # Blender Weather — 中国 22 城 3D 实景天气微缩城市
 
+<video src="assets/%E8%A7%82%E9%BB%98%20on%20X%20%E5%A6%82%E6%9E%9C%E5%A4%A9%E6%B0%94%E7%95%8C%E9%9D%A2%E9%83%BD%E9%95%BF%E8%BF%99%E6%A0%B7%E6%88%91%E6%AF%8F%E5%A4%A9%E6%B2%A1%E4%BA%8B%E9%83%BD%E8%A6%81%E6%BB%91%E5%8D%81%E9%81%8D%20httpst.coTV6guyvgae%20X.mp4" controls muted playsinline width="100%"></video>
+
+> 🎬 **参考灵感视频**：[观默 on X 如果天气界面都长这样我每天没事都要滑十遍 httpst.coTV6guyvgae X.mp4](assets/%E8%A7%82%E9%BB%98%20on%20X%20%E5%A6%82%E6%9E%9C%E5%A4%A9%E6%B0%94%E7%95%8C%E9%9D%A2%E9%83%BD%E9%95%BF%E8%BF%99%E6%A0%B7%E6%88%91%E6%AF%8F%E5%A4%A9%E6%B2%A1%E4%BA%8B%E9%83%BD%E8%A6%81%E6%BB%91%E5%8D%81%E9%81%8D%20httpst.coTV6guyvgae%20X.mp4)
+>
+> Inspired by https://x.com/guanmo_ai/status/2137058395811443055 · 在线体验：https://blender-weather.netlify.app/
+
 一款基于 **Blender 5.x 程序化建模** 与 **Three.js + Open-Meteo 实时逐小时气象** 打造的极简 3D 实景天气 WebApp，覆盖全国前 20 大城市及香港、澳门共 **22 座城市**。
 
 ## 特性亮点
@@ -24,3 +30,5 @@ python3 -m http.server 8000
 - `build_city_<city>.py` & `city_block_model.py`：22 座城市的程序化 Blender 生成脚本
 - `city_diorama_core.py`：共享基底、道路、高架、车流、行人、树木与原生中文招牌工具库
 - `CITY_DIORAMA_GUIDE.md`：Agent / 创作者通用的微缩城市制作方法论文档
+- `netlify.toml`：Netlify 静态部署与 `.glb` 缓存配置
+- `xhs-minitool/`：小红书小工具离线版源码、压缩打包工具与发布产物（内置 22 城未来 14 天预报与 3.13 MiB 离线包）

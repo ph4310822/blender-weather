@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>实景天气 · 22城3D微缩世界</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="stage" aria-label="3D 城市实景天气画布"></div>
+
+  <div id="webgl-fallback" class="webgl-fallback" hidden>
+    <div class="fallback-card">
+      <div class="fallback-city" id="fallback-city">深圳</div>
+      <div class="fallback-temp" id="fallback-temp">--°</div>
+      <div class="fallback-desc" id="fallback-desc">正在加载天气数据…</div>
+      <p class="fallback-note" id="fallback-note">当前设备图形渲染暂不可用，已切换为天气预报视图。</p>
+      <button type="button" class="fallback-retry" id="fallback-retry">重新尝试 3D 渲染</button>
+    </div>
+  </div>
+
+  <div id="loader" role="status" aria-live="polite">
+    <div class="loader-ring" id="loader-ring"></div>
+    <div class="loader-city" id="loader-city">实景天气</div>
+    <div class="loader-sub" id="loader-sub">正在准备 3D 城市微缩实景与 14 天预报…</div>
+    <button type="button" class="loader-retry" id="loader-retry">重试加载</button>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <header class="top-bar" id="top-bar">
+    <div class="weather-hero">
+      <div class="city-row">
+        <button type="button" class="city-trigger" id="city-trigger" aria-haspopup="listbox" aria-expanded="false">
+          <span class="city-name" id="city-name">深圳</span>
+          <span class="city-loading-dot" id="city-loading-dot" aria-hidden="true"></span>
+          <span class="city-caret" aria-hidden="true">
+            <svg width="11" height="7" viewBox="0 0 11 7" fill="none"><path d="M1.2 1.4L5.5 5.6L9.8 1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </button>
+
+        <button type="button" class="icon-btn" id="locate-btn" title="定位最近城市" aria-label="定位最近城市">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="3 11 22 2 13 21 11 13 3 11"/>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="postcard-btn" title="生成实景明信片" aria-label="生成实景明信片">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="temp-row">
+        <span class="temp-hero" id="temp-hero">--°</span>
+        <div class="temp-meta">
+          <span class="temp-sub" id="temp-sub">晴朗</span>
+          <span class="temp-detail" id="temp-detail">湿度 --% · 风速 --km/h</span>
+        </div>
+      </div>
+
+      <div class="forecast-summary" id="forecast-summary">正在准备 14 天实景天气…</div>
+    </div>
+
+    <div class="city-sheet" id="city-sheet" role="dialog" aria-label="选择城市">
+      <div class="sheet-top">
+        <div class="sheet-search-wrap">
+          <svg class="sheet-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.65" y1="16.65" x2="21" y2="21"/></svg>
+          <input type="search" id="city-search" class="sheet-search" placeholder="搜索 22 座城市（中文或拼音）" autocomplete="off" />
+        </div>
+        <button type="button" class="sheet-locate" id="sheet-locate-btn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+          <span>定位当前城市</span>
+        </button>
+      </div>
+      <div class="city-grid" id="city-grid" role="listbox"></div>
+    </div>
+  </header>
+
+  <section class="bottom-dock" id="bottom-dock" aria-label="14天天气与24小时时间轴">
+    <div class="dock-card">
+      <div class="days-strip" id="days-strip" role="listbox" aria-label="未来14天预报"></div>
+
+      <div class="dock-divider"></div>
+
+      <div class="dock-head">
+        <div class="dock-time-wrap">
+          <span class="time-readout" id="time-readout">现在</span>
+          <button type="button" class="return-now-btn" id="return-now-btn">回到现在</button>
+        </div>
+        <button type="button" class="play-btn" id="play-btn">
+          <span class="play-icon" id="play-icon" aria-hidden="true"></span>
+          <span id="play-text">预览全天</span>
+        </button>
+      </div>
+
+      <div class="arc-track">
+        <div class="arc-sun-wrap" aria-hidden="true">
+          <svg class="arc-svg" viewBox="0 0 360 30" preserveAspectRatio="none">
+            <path d="M 10 26 Q 95 2, 180 26 T 350 26" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.4" stroke-dasharray="2.5 3.5" />
+          </svg>
+          <span class="arc-orb" id="arc-orb"></span>
+        </div>
+        <input type="range" id="time-slider" min="0" max="1" step="0.002" value="0.25" aria-label="24小时时间轴" />
+        <div class="time-ticks" aria-hidden="true">
+          <span>06:00</span>
+          <span>12:00</span>
+          <span>18:00</span>
+          <span>00:00</span>
+          <span>06:00</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="modal-backdrop" id="postcard-modal" hidden role="dialog" aria-modal="true" aria-label="城市实景明信片">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="modal-title" id="postcard-title">城市实景明信片</span>
+        <button type="button" class="modal-close" id="postcard-close" aria-label="关闭">✕</button>
+      </div>
+      <div class="postcard-preview-wrap">
+        <img id="postcard-img" class="postcard-img" alt="城市实景明信片预览" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="action-btn secondary" id="save-album-btn">保存到相册</button>
+        <button type="button" class="action-btn primary" id="post-note-btn">发小红书笔记</button>
+      </div>
+      <p class="modal-hint" id="postcard-hint">支持保存高清实景海报或直接带图发布小红书笔记</p>
+    </div>
+  </div>
+
+  <script defer src="./vendor.js"></script>
+  <script defer src="./assets/weather-14d.js"></script>
+  <script defer src="./app.js"></script>
+</body>
+</html>
